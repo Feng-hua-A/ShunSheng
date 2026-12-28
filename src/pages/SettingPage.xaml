@@ -1,0 +1,381 @@
+﻿<Page
+    x:Class="LiveCaptionsTranslator.SettingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:LiveCaptionsTranslator"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="设置"
+    Background="{StaticResource AppBgBrush}"
+    FontFamily="{StaticResource AppFont}"
+    JournalEntry.KeepAlive="False"
+    mc:Ignorable="d">
+
+    <Grid>
+        <ScrollViewer
+            x:Name="SettingScrollViewer"
+            Padding="16,12,18,20"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Visible"
+            PreviewMouseWheel="SettingScrollViewer_PreviewMouseWheel">
+            <StackPanel MaxWidth="760">
+
+            <!-- 卡片 1：语音识别与翻译引擎 -->
+            <Border Style="{StaticResource ModernCardStyle}">
+                <StackPanel>
+                    <StackPanel Margin="0,0,0,12" Orientation="Horizontal">
+                        <Border Width="4" Height="16" Margin="0,0,8,0" Background="{StaticResource AppAccentBrush}" CornerRadius="2" />
+                        <TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource AppTextPrimaryBrush}" Text="语音识别与翻译引擎" />
+                    </StackPanel>
+
+                    <!-- 行 1：源语音语言 + 系统字幕窗口控制 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="源语音语言 &amp; 系统实时字幕" />
+                                <ui:Flyout x:Name="LiveCaptionsInfoFlyout">
+                                    <TextBlock Width="300" TextWrapping="Wrap">
+                                        <Run Text="可直接下拉一键切换源语音识别语言；首次使用某语种时，请先点「显示」在系统黑条里下载对应离线语音包，下载完点「隐藏」即可。" />
+                                    </TextBlock>
+                                </ui:Flyout>
+                                <Button
+                                    x:Name="LiveCaptionsInfo"
+                                    Width="18" Height="18" Margin="4,0,0,0" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    MouseEnter="LiveCaptionsInfo_MouseEnter" MouseLeave="LiveCaptionsInfo_MouseLeave">
+                                    <ui:SymbolIcon FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Symbol="Info16" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="切换看英语/日语视频时的语音识别语种，或临时显示系统黑条" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                            <ComboBox
+                                x:Name="SourceLangBox"
+                                Width="140" Height="32" Margin="0,0,8,0" Padding="10,4,10,5" FontSize="13"
+                                SelectionChanged="SourceLangBox_SelectionChanged">
+                                <ComboBoxItem Content="英语 (en-US)" Tag="en-US" />
+                                <ComboBoxItem Content="日语 (ja-JP)" Tag="ja-JP" />
+                                <ComboBoxItem Content="韩语 (ko-KR)" Tag="ko-KR" />
+                                <ComboBoxItem Content="中文 (zh-CN)" Tag="zh-CN" />
+                            </ComboBox>
+                            <ui:Button
+                                x:Name="LiveCaptionsButton"
+                                Width="76" Height="32" Padding="0"
+                                Appearance="Secondary" Click="LiveCaptionsButton_click" CornerRadius="7">
+                                <TextBlock x:Name="ButtonText" Text="显示" />
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 2：翻译接口 & 接口配置 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="翻译接口（DeepSeek 走 OpenAI 兼容协议）" />
+                                <ui:Flyout x:Name="TranslateAPIInfoFlyout">
+                                    <TextBlock Width="300" Text="OpenAI 代表通用 OpenAI 兼容协议，点击右侧「配置密钥」可查看或修改 DeepSeek 地址、模型与密钥。" TextWrapping="Wrap" />
+                                </ui:Flyout>
+                                <Button
+                                    x:Name="TranslateAPIInfo"
+                                    Width="18" Height="18" Margin="4,0,0,0" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    MouseEnter="TranslateAPIInfo_MouseEnter" MouseLeave="TranslateAPIInfo_MouseLeave">
+                                    <ui:SymbolIcon FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Symbol="Info16" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock x:Name="ActiveEngineHint" Margin="0,2,0,0" FontSize="11.5" Foreground="#60A5FA" Text="当前实际生效：DeepSeek (deepseek-chat)" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                            <ComboBox
+                                x:Name="TranslateAPIBox"
+                                Width="128" Height="32" Margin="0,0,8,0" Padding="10,4,10,5" FontSize="13"
+                                SelectedItem="{Binding ApiName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                SelectionChanged="TranslateAPIBox_SelectionChanged" />
+                            <ui:Button
+                                x:Name="APISettingButton"
+                                Width="88" Height="32" Padding="0"
+                                Appearance="Primary" Click="APISettingButton_click" CornerRadius="7">
+                                <TextBlock Text="配置密钥" />
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 3：翻译风格预设 & 目标语言 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="翻译风格预设 &amp; 目标语言" />
+                                <ui:Flyout x:Name="TargetLangInfoFlyout">
+                                    <TextBlock Width="320" Text="切换不同片源的口语翻译风格预设，目标语言默认 zh-CN（简体中文）。" TextWrapping="Wrap" />
+                                </ui:Flyout>
+                                <Button
+                                    x:Name="TargetLangInfo"
+                                    Width="18" Height="18" Margin="4,0,0,0" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    MouseEnter="TargetLangInfo_MouseEnter" MouseLeave="TargetLangInfo_MouseLeave">
+                                    <ui:SymbolIcon FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Symbol="Info16" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="一键切换常规影视、二次元或成人类译风" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                            <ComboBox
+                                x:Name="PromptPresetBox"
+                                Width="154" Height="32" Margin="0,0,8,0" Padding="10,4,10,5" FontSize="13"
+                                SelectionChanged="PromptPresetBox_SelectionChanged">
+                                <ComboBoxItem Content="常规影视 / 剧情剧" Tag="movie" />
+                                <ComboBoxItem Content="二次元 / 动漫日常" Tag="anime" />
+                                <ComboBoxItem Content="成人类" Tag="adult" />
+                                <ComboBoxItem Content="自定义提示词" Tag="custom" />
+                            </ComboBox>
+                            <ComboBox
+                                x:Name="TargetLangBox"
+                                Width="100" Height="32" Padding="10,4,10,5" FontSize="13"
+                                IsEditable="True"
+                                LostFocus="TargetLangBox_LostFocus"
+                                SelectionChanged="TargetLangBox_SelectionChanged" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 卡片 2：观影字幕体验与悬浮窗控制 -->
+            <Border Style="{StaticResource ModernCardStyle}">
+                <StackPanel>
+                    <StackPanel Margin="0,0,0,12" Orientation="Horizontal">
+                        <Border Width="4" Height="16" Margin="0,0,8,0" Background="#38BDF8" CornerRadius="2" />
+                        <TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource AppTextPrimaryBrush}" Text="观影字幕体验与悬浮窗" />
+                    </StackPanel>
+
+                    <!-- 行 1：悬浮窗穿透锁定 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="悬浮窗鼠标穿透锁定" />
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="锁定后鼠标直接穿透字幕不挡点视频进度条；关闭即可重新拖动和调字号" />
+                        </StackPanel>
+                        <ui:ToggleSwitch
+                            x:Name="ClickThroughToggle"
+                            Grid.Column="1" VerticalAlignment="Center"
+                            Checked="ClickThroughToggle_Changed" Unchecked="ClickThroughToggle_Changed"
+                            IsChecked="{Binding OverlayWindow.ClickThrough, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            OffContent="未锁定" OnContent="已锁定" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 2：整句防跳字 + 静音自动消失 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="整句防跳字（稳态出字）" />
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="等说完一句或停顿后再整句译出，告别边说边闪烁改字" />
+                        </StackPanel>
+                        <ui:ToggleSwitch
+                            Grid.Column="1" VerticalAlignment="Center"
+                            IsChecked="{Binding SentenceStableMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            OffContent="关" OnContent="开" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 3：静音自动消失秒数 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="静音自动消失时间（秒）" />
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="超过设定秒数没有新台词自动隐藏悬浮条（填 0 表示常驻不消失）" />
+                        </StackPanel>
+                        <ui:NumberBox
+                            Grid.Column="1" Width="120" Height="32" Padding="10,4,10,5" FontSize="13"
+                            AcceptsExpression="False" ClearButtonEnabled="False"
+                            LargeChange="1" Maximum="30" Minimum="0" SmallChange="1" SpinButtonPlacementMode="Inline"
+                            Value="{Binding OverlayWindow.AutoHideSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 4：启动自动开悬浮窗 + 主窗显示原文 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="启动自动开悬浮窗" />
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="打开软件直接弹出字幕条" />
+                        </StackPanel>
+                        <ui:ToggleSwitch
+                            Grid.Column="1" VerticalAlignment="Center"
+                            IsChecked="{Binding MainWindow.AutoOpenOverlay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            OffContent="关" OnContent="开" />
+
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                            <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="主窗口显示原文" />
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="关闭则主界面仅显示纯中文" />
+                        </StackPanel>
+                        <ui:ToggleSwitch
+                            Grid.Column="4" VerticalAlignment="Center"
+                            Checked="ShowOriginal_Changed" Unchecked="ShowOriginal_Changed"
+                            IsChecked="{Binding MainWindow.ShowOriginalCaption, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            OffContent="关" OnContent="开" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 卡片 3：上下文语境与高级微调 -->
+            <Border Style="{StaticResource ModernCardStyle}">
+                <StackPanel>
+                    <StackPanel Margin="0,0,0,12" Orientation="Horizontal">
+                        <Border Width="4" Height="16" Margin="0,0,8,0" Background="#A78BFA" CornerRadius="2" />
+                        <TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource AppTextPrimaryBrush}" Text="高级微调（默认已最优，一般不用动）" />
+                    </StackPanel>
+
+                    <!-- 行 1：上下文语境 + 句数 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="上下文语境联想" />
+                                <ui:Flyout x:Name="ContextAwareInfoFlyout">
+                                    <TextBlock Width="300" Text="结合前文语境进行意译，大幅提升台词连贯性与贴合度（推荐保持开启）。" TextWrapping="Wrap" />
+                                </ui:Flyout>
+                                <Button
+                                    x:Name="ContextAwareInfo"
+                                    Width="18" Height="18" Margin="4,0,0,0" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    MouseEnter="ContextAwareInfo_MouseEnter" MouseLeave="ContextAwareInfo_MouseLeave">
+                                    <ui:SymbolIcon FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Symbol="Info16" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="带着前几句剧情一起翻，避免断章取义" />
+                        </StackPanel>
+                        <ui:ToggleSwitch
+                            Grid.Column="1" VerticalAlignment="Center"
+                            IsChecked="{Binding ContextAware, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            OffContent="关" OnContent="开" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 2：上下文句数 + 悬浮窗显示历史句数 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="参考前文句数" />
+                                <ui:Flyout x:Name="CaptionLogMaxInfoFlyout">
+                                    <TextBlock Width="300" Text="参考前文句数需大于等于显示历史句数；推荐参考 3 句、显示 1 句。" TextWrapping="Wrap" />
+                                </ui:Flyout>
+                                <Button
+                                    x:Name="CaptionLogMaxInfo"
+                                    Width="18" Height="18" Margin="4,0,0,0" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    MouseEnter="CaptionLogMaxInfo_MouseEnter" MouseLeave="CaptionLogMaxInfo_MouseLeave">
+                                    <ui:SymbolIcon FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Symbol="Info16" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="建议 2～4 句" />
+                        </StackPanel>
+                        <ui:NumberBox
+                            Grid.Column="1" Width="106" Height="32" Padding="10,4,10,5" FontSize="13"
+                            AcceptsExpression="False" ClearButtonEnabled="False"
+                            LargeChange="1" Maximum="10" Minimum="1" SmallChange="1" SpinButtonPlacementMode="Inline"
+                            Value="{Binding NumContexts, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            ValueChanged="Contexts_ValueChanged" />
+
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                            <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="显示上一句数" />
+                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource AppTextSecondaryBrush}" Text="0=仅当前句，1=两行" />
+                        </StackPanel>
+                        <ui:NumberBox
+                            Grid.Column="4" Width="106" Height="32" Padding="10,4,10,5" FontSize="13"
+                            AcceptsExpression="False" ClearButtonEnabled="False"
+                            LargeChange="1" Maximum="6" Minimum="0" SmallChange="1" SpinButtonPlacementMode="Inline"
+                            Value="{Binding DisplaySentences, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            ValueChanged="DisplaySentences_ValueChanged" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingDividerStyle}" />
+
+                    <!-- 行 3：刷新间隔 + 显示延迟 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontSize="13.5" FontWeight="Medium" Foreground="{StaticResource AppTextPrimaryBrush}" Text="流式刷新间隔（关防跳字时生效）" />
+                                <ui:Flyout x:Name="FrequencyInfoFlyout">
+                                    <TextBlock Width="280" Text="数值越小响应越快；开启「整句防跳字」时仅作为超长无标点句的兜底阈值。" TextWrapping="Wrap" />
+                                </ui:Flyout>
+                                <Button
+                                    x:Name="FrequencyInfo"
+                                    Width="18" Height="18" Margin="4,0,0,0" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    MouseEnter="FrequencyInfo_MouseEnter" MouseLeave="FrequencyInfo_MouseLeave">
+                                    <ui:SymbolIcon FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Symbol="Info16" />
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                        <Slider
+                            Grid.Column="1" Width="130" VerticalAlignment="Center"
+                            AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="0"
+                            Maximum="10" Minimum="1"
+                            Value="{Binding MaxSyncInterval, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Column="3" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AppTextSecondaryBrush}" Text="显示耗时" />
+                        <ui:ToggleSwitch
+                            Grid.Column="4" VerticalAlignment="Center"
+                            IsChecked="{Binding MainWindow.LatencyShow, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            OffContent="关" OnContent="开" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

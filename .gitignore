@@ -1,0 +1,25 @@
+# Build outputs
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+
+# User secrets, runtime config & local databases (NEVER commit API keys!)
+setting.json
+setting.json.bak
+translation_history.db
+translation_history.db-wal
+translation_history.db-shm
+crash.log
+
+# Large local ONNX weights & executables
+models/
+*.onnx
+*.exe
+*.pdb
+
+# Temp & logs
+tmp/
+*.log

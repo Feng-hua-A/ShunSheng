@@ -1,0 +1,1089 @@
+﻿<Window
+    x:Class="LiveCaptionsTranslator.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:LiveCaptionsTranslator"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Title="瞬声同译 · ShunSheng"
+    Width="840"
+    Height="565"
+    MinWidth="780"
+    MinHeight="480"
+    Background="{DynamicResource BgRootBrush}"
+    FontFamily="{StaticResource AppFont}"
+    Foreground="{DynamicResource TextPrimaryBrush}"
+    LocationChanged="MainWindow_LocationChanged"
+    ResizeMode="CanResize"
+    SizeChanged="MainWindow_SizeChanged"
+    Topmost="True"
+    WindowStartupLocation="Manual"
+    WindowStyle="None"
+    mc:Ignorable="d">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome
+            CaptionHeight="0"
+            CornerRadius="0"
+            GlassFrameThickness="0"
+            ResizeBorderThickness="6"
+            UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <Storyboard x:Key="PulseRingStoryboard" RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="StatusPulseScale" Storyboard.TargetProperty="ScaleX" From="1" To="2.4" Duration="0:0:1.9">
+                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="StatusPulseScale" Storyboard.TargetProperty="ScaleY" From="1" To="2.4" Duration="0:0:1.9">
+                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="HeaderPulseRing" Storyboard.TargetProperty="Opacity" From="0.6" To="0" Duration="0:0:1.9">
+                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </Window.Resources>
+
+    <Border BorderBrush="{DynamicResource BorderWindowBrush}" BorderThickness="1" Background="{DynamicResource BgRootBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="54" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 顶部一体化导航标题栏 -->
+            <Border
+                Grid.Row="0"
+                Background="{DynamicResource BgHeaderBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
+                <Grid Margin="14,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左：品牌 + 呼吸脉冲状态灯 -->
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+                        <Grid Width="18" Height="18" Margin="0,0,6,0" VerticalAlignment="Center">
+                            <Ellipse
+                                x:Name="HeaderPulseRing"
+                                Width="9"
+                                Height="9"
+                                Fill="{DynamicResource SuccessBrush}"
+                                Opacity="0"
+                                RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <ScaleTransform x:Name="StatusPulseScale" ScaleX="1" ScaleY="1" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <Ellipse
+                                x:Name="HeaderStatusDot"
+                                Width="9"
+                                Height="9"
+                                Fill="{DynamicResource SuccessBrush}" />
+                        </Grid>
+                        <TextBlock
+                            x:Name="BrandTitleText"
+                            VerticalAlignment="Center"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource TextPrimaryBrush}"
+                            Text="瞬声同译" />
+                        <Border
+                            Margin="8,0,0,0"
+                            Padding="7,2"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource BgBadgeBrush}"
+                            CornerRadius="5">
+                            <TextBlock
+                                x:Name="HeaderEngineBadge"
+                                FontSize="11"
+                                FontWeight="Medium"
+                                Foreground="{DynamicResource TextBadgeBrush}"
+                                Text="DeepSeek" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 中：分段导航胶囊 + 丝滑弹簧滑块指示器 -->
+                    <Border
+                        Grid.Column="1"
+                        Padding="3"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource BgNavTrackBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                        <Grid x:Name="NavTrackGrid">
+                            <!-- 滑动高亮底板 -->
+                            <Border
+                                x:Name="NavActiveIndicator"
+                                Width="68"
+                                Height="30"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource BgNavActiveBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="NavIndicatorTx" X="2" />
+                                </Border.RenderTransform>
+                            </Border>
+
+                            <StackPanel x:Name="NavTabsPanel" Orientation="Horizontal">
+                                <RadioButton
+                                    x:Name="NavConsole"
+                                    Checked="NavTab_Checked"
+                                    Content="控制台"
+                                    GroupName="MainNav"
+                                    IsChecked="True"
+                                    Style="{StaticResource TopNavTabStyle}" />
+                                <RadioButton
+                                    x:Name="NavAppearance"
+                                    Checked="NavTab_Checked"
+                                    Content="外观预览"
+                                    GroupName="MainNav"
+                                    Style="{StaticResource TopNavTabStyle}" />
+                                <RadioButton
+                                    x:Name="NavEngine"
+                                    Checked="NavTab_Checked"
+                                    Content="引擎设置"
+                                    GroupName="MainNav"
+                                    Style="{StaticResource TopNavTabStyle}" />
+                                <RadioButton
+                                    x:Name="NavHistory"
+                                    Checked="NavTab_Checked"
+                                    Content="历史记录"
+                                    GroupName="MainNav"
+                                    Style="{StaticResource TopNavTabStyle}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 右：语言切换（中/EN）+ 主题切换（自动/深色/浅色）+ 置顶 / 最小化 / 关闭 -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+                        <Button
+                            x:Name="LangToggleBtn"
+                            Height="28"
+                            Margin="0,0,6,0"
+                            Padding="8,0"
+                            Click="LangToggleBtn_Click"
+                            Content="EN"
+                            FontSize="11.5"
+                            Style="{StaticResource ModernBtnStyle}"
+                            ToolTip="切换界面语言：中文 / English（首次默认自动跟随系统语言）" />
+                        <Button
+                            x:Name="ThemeToggleBtn"
+                            Height="28"
+                            Margin="0,0,6,0"
+                            Padding="9,0"
+                            Click="ThemeToggleBtn_Click"
+                            Content="主题:自动"
+                            FontSize="11.5"
+                            Style="{StaticResource ModernBtnStyle}"
+                            ToolTip="点击切换：跟随系统 / 深色 / 浅色主题" />
+                        <Button
+                            x:Name="TopmostBtn"
+                            Height="28"
+                            Margin="0,0,6,0"
+                            Padding="10,0"
+                            Click="TopmostBtn_Click"
+                            Content="已置顶"
+                            FontSize="11.5"
+                            Style="{StaticResource ModernBtnStyle}"
+                            ToolTip="切换主窗口置顶" />
+                        <Button
+                            Click="MinimizeBtn_Click"
+                            Style="{StaticResource WinCtrlButtonStyle}"
+                            ToolTip="最小化">
+                            <Border Width="11" Height="1.6" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" CornerRadius="1" />
+                        </Button>
+                        <Button
+                            Click="CloseBtn_Click"
+                            Style="{StaticResource WinCloseButtonStyle}"
+                            ToolTip="关闭程序">
+                            <Path
+                                Width="10"
+                                Height="10"
+                                Data="M1,1 L9,9 M9,1 L1,9"
+                                Stretch="Fill"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                StrokeThickness="1.6" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 主内容区域（四个独立视图，带切页微动效） -->
+            <Grid Grid.Row="1">
+
+                <!-- ==================== 视图 1：控制台 ==================== -->
+                <ScrollViewer
+                    x:Name="ViewConsole"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Style="{StaticResource ModernScrollViewerStyle}"
+                    VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer.RenderTransform>
+                        <TranslateTransform />
+                    </ScrollViewer.RenderTransform>
+                    <StackPanel Margin="18,16,18,22">
+
+                        <!-- 实时字幕监看屏（支持鼠标跟随微光） -->
+                        <Border
+                            x:Name="MonitorCard"
+                            Margin="0,0,0,14"
+                            Padding="18,14"
+                            Background="{DynamicResource BgCardBrush}"
+                            BorderBrush="{DynamicResource BorderMonitorBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            MouseLeave="SpotlightCard_MouseLeave"
+                            PreviewMouseMove="SpotlightCard_MouseMove">
+                            <Grid MinHeight="96">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                    <TextBlock
+                                        x:Name="LiveMonitorStatus"
+                                        FontSize="12"
+                                        FontWeight="Medium"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        Text="监听中 · 源语音：中文" />
+                                    <TextBlock
+                                        HorizontalAlignment="Right"
+                                        FontSize="11.5"
+                                        Foreground="{DynamicResource TextMutedBrush}"
+                                        Text="点击译文可复制" />
+                                </Grid>
+
+                                <StackPanel
+                                    x:Name="ConsoleEmptyGuide"
+                                    Grid.Row="1"
+                                    Margin="0,8,0,6"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource TextPrimaryBrush}"
+                                        Text="正在监听系统音频 · 播放视频即可自动出中文字幕" />
+                                    <TextBlock
+                                        x:Name="ConsoleEmptySub"
+                                        Margin="0,5,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextSecondaryBrush}"
+                                        Text="看外语视频前，直接在下方点一下对应的源语音语种即可切换" />
+                                </StackPanel>
+
+                                <StackPanel
+                                    x:Name="ConsoleLiveCaptionPanel"
+                                    Grid.Row="1"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed">
+                                    <TextBlock
+                                        x:Name="ConsolePreviousText"
+                                        Margin="0,0,0,5"
+                                        Cursor="Hand"
+                                        FontSize="14.5"
+                                        FontWeight="Medium"
+                                        Foreground="{DynamicResource TextSecondaryBrush}"
+                                        LineHeight="21"
+                                        MouseLeftButtonDown="CopyCaption_Click"
+                                        TextWrapping="Wrap"
+                                        Visibility="Collapsed" />
+                                    <TextBlock
+                                        x:Name="ConsoleTranslatedText"
+                                        Cursor="Hand"
+                                        FontSize="20"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource TextPrimaryBrush}"
+                                        LineHeight="28"
+                                        MouseLeftButtonDown="CopyCaption_Click"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        x:Name="ConsoleOriginalText"
+                                        Margin="0,6,0,0"
+                                        Cursor="Hand"
+                                        FontSize="13"
+                                        Foreground="{DynamicResource TextSecondaryBrush}"
+                                        MouseLeftButtonDown="CopyCaption_Click"
+                                        TextWrapping="Wrap"
+                                        Visibility="Collapsed" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- 双列核心操作台（全部卡片带 Spotlight 鼠标微光追踪） -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- 卡 1：声源净化（独占进程 + GTCRN 降噪）与源语种 -->
+                            <Border Grid.Row="0" Grid.Column="0" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                            <TextBlock VerticalAlignment="Center" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="1. 听写语种与声源净化" />
+                                        </StackPanel>
+                                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                            <Button x:Name="SystemBarToggleBtn" Height="24" Margin="0,0,6,0" Padding="8,0" Click="SystemBarToggleBtn_Click" Content="系统黑条" FontSize="11" Style="{StaticResource ModernBtnStyle}" Visibility="Collapsed" />
+                                            <Button Height="24" Padding="9,0" Click="GotoModelLibrary_Click" Content="切换模型" FontSize="11" Style="{StaticResource ModernBtnStyle}" ToolTip="在引擎设置中切换 SenseVoice / Whisper 旗舰 / 微软字幕" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <WrapPanel Margin="0,0,0,9">
+                                        <RadioButton x:Name="LangAutoBtn" Checked="SourceLang_Checked" Content="自动" GroupName="SrcLang" Padding="10,5" Style="{StaticResource PillRadioStyle}" Tag="auto" />
+                                        <RadioButton x:Name="LangEnBtn" Checked="SourceLang_Checked" Content="英语" GroupName="SrcLang" Padding="10,5" Style="{StaticResource PillRadioStyle}" Tag="en-US" />
+                                        <RadioButton x:Name="LangJaBtn" Checked="SourceLang_Checked" Content="日语" GroupName="SrcLang" Padding="10,5" Style="{StaticResource PillRadioStyle}" Tag="ja-JP" />
+                                        <RadioButton x:Name="LangKoBtn" Checked="SourceLang_Checked" Content="韩语" GroupName="SrcLang" Padding="10,5" Style="{StaticResource PillRadioStyle}" Tag="ko-KR" />
+                                        <RadioButton x:Name="LangZhBtn" Checked="SourceLang_Checked" Content="中文" GroupName="SrcLang" Padding="10,5" Style="{StaticResource PillRadioStyle}" Tag="zh-CN" />
+                                    </WrapPanel>
+                                    <!-- 指定应用独立抓音 + GTCRN 神经降噪 -->
+                                    <Grid x:Name="AudioIsolationRow">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="AudioAppCombo" Grid.Column="0" Height="32" Padding="8,3,8,3" VerticalContentAlignment="Center" FontSize="12" SelectionChanged="AudioAppCombo_SelectionChanged" ToolTip="选择只抓某个浏览器/播放器的声音，彻底隔离微信与后台杂音" />
+                                        <Button Grid.Column="1" Height="32" Margin="5,0,8,0" Padding="8,0" Click="RefreshAudioApps_Click" Content="刷新" FontSize="11.5" Style="{StaticResource ModernBtnStyle}" ToolTip="刷新当前正在播放音频的应用列表" />
+                                        <CheckBox x:Name="DenoiserToggle" Grid.Column="2" VerticalAlignment="Center" Checked="DenoiserToggle_Changed" Content="降噪" FontSize="11.5" Style="{StaticResource ModernToggleStyle}" ToolTip="GTCRN 神经网络实时人声降噪，剥离 BGM 与底噪" Unchecked="DenoiserToggle_Changed" />
+                                    </Grid>
+                                    <TextBlock x:Name="AsrHintText" Margin="0,6,0,0" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="当前模型：SenseVoice-Small · LocalAgreement 前缀锁定已启用" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 卡 2：悬浮字幕窗主控 -->
+                            <Border Grid.Row="0" Grid.Column="2" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Margin="0,0,0,10" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. 悬浮字幕窗控制" />
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="ConsoleOverlayBtn" Grid.Column="0" Padding="8,8" Click="ConsoleOverlayBtn_Click" Content="悬浮窗：已开" FontSize="12.5" Style="{StaticResource ModernPrimaryBtnStyle}" />
+                                        <Button x:Name="ConsoleLockBtn" Grid.Column="2" Padding="8,8" Click="ConsoleLockBtn_Click" Content="穿透：未锁定" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                                        <Button x:Name="ConsolePauseBtn" Grid.Column="4" Padding="12,8" Click="ConsolePauseBtn_Click" Content="暂停" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                                    </Grid>
+                                    <TextBlock
+                                        FontSize="11.5"
+                                        Foreground="{DynamicResource TextMutedBrush}"
+                                        Text="锁定穿透后鼠标直接点穿字幕不挡进度条；随时回来点这里即可解锁"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 卡 3：译风场景预设（内置 + AI 一键生成自定义预设） -->
+                            <Border Grid.Row="2" Grid.Column="0" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock VerticalAlignment="Center" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="3. 翻译风格预设" />
+                                        <Button
+                                            x:Name="ToggleAiPresetPanelBtn"
+                                            Height="24"
+                                            Padding="9,0"
+                                            HorizontalAlignment="Right"
+                                            Click="ToggleAiPresetPanelBtn_Click"
+                                            Content="+ AI 生成风格"
+                                            FontSize="11"
+                                            Style="{StaticResource ModernPrimaryBtnStyle}"
+                                            ToolTip="输入场景或口吻，让当前接入的 API 自动生成并保存一条新预设" />
+                                    </Grid>
+
+                                    <!-- 折叠式 AI 一键生成条（直接在本卡片输入即可，不用切页手打提示词） -->
+                                    <Border
+                                        x:Name="ConsoleAiPresetPanel"
+                                        Margin="0,0,0,8"
+                                        Padding="8"
+                                        Background="{DynamicResource BgInputBrush}"
+                                        BorderBrush="{DynamicResource AccentBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        Visibility="Collapsed">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox
+                                                    x:Name="ConsoleAiIdeaBox"
+                                                    Grid.Column="0"
+                                                    Height="30"
+                                                    Padding="8,4"
+                                                    FontSize="12"
+                                                    KeyDown="ConsoleAiIdeaBox_KeyDown"
+                                                    Style="{StaticResource ModernTextBoxStyle}"
+                                                    ToolTip="例如：FPS电竞直播黑话、美式毒舌脱口秀、硬核数码评测、日综搞笑吐槽、古风仙侠..." />
+                                                <Button
+                                                    x:Name="ConsoleAiGenBtn"
+                                                    Grid.Column="2"
+                                                    Height="30"
+                                                    Padding="10,0"
+                                                    Click="ConsoleAiGenBtn_Click"
+                                                    Content="生成并应用"
+                                                    FontSize="11.5"
+                                                    Style="{StaticResource ModernPrimaryBtnStyle}" />
+                                            </Grid>
+                                            <TextBlock
+                                                Margin="2,5,0,0"
+                                                FontSize="11"
+                                                Foreground="{DynamicResource TextMutedBrush}"
+                                                Text="输入片源类型或口吻（如：电竞黑话、日综吐槽、科技评测），回车即生成"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <WrapPanel x:Name="PresetButtonsWrap" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="PresetDescText" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="自然口语意译，点击右上角「+ AI 生成风格」可随时扩充新预设" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 卡 4：观影模式与防跳字 -->
+                            <Border Grid.Row="2" Grid.Column="2" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Margin="0,0,0,10" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="4. 观影显示偏好" />
+                                    <WrapPanel Margin="0,0,0,12">
+                                        <RadioButton x:Name="ModeTransOnlyBtn" Checked="OnlyMode_Checked" Content="仅看译文" GroupName="OverlayMode" Style="{StaticResource PillRadioStyle}" Tag="1" />
+                                        <RadioButton x:Name="ModeBothBtn" Checked="OnlyMode_Checked" Content="中英双语" GroupName="OverlayMode" Style="{StaticResource PillRadioStyle}" Tag="0" />
+                                        <RadioButton x:Name="ModeOrigOnlyBtn" Checked="OnlyMode_Checked" Content="仅看原文" GroupName="OverlayMode" Style="{StaticResource PillRadioStyle}" Tag="2" />
+                                    </WrapPanel>
+                                    <StackPanel Margin="0,0,0,9" Orientation="Horizontal">
+                                        <CheckBox x:Name="ConsoleStableToggle" Margin="0,0,18,0" Checked="ConsoleStableToggle_Changed" Content="同传快出（边说边翻）" Style="{StaticResource ModernToggleStyle}" Unchecked="ConsoleStableToggle_Changed" />
+                                        <CheckBox x:Name="ConsoleShowOrigToggle" Checked="ConsoleShowOrigToggle_Changed" Content="主窗显示原文" Style="{StaticResource ModernToggleStyle}" Unchecked="ConsoleShowOrigToggle_Changed" />
+                                    </StackPanel>
+                                    <Grid>
+                                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                            <CheckBox
+                                                x:Name="ConsoleSpeakerDiarToggle"
+                                                Margin="0,0,14,0"
+                                                Checked="ConsoleSpeakerDiarToggle_Changed"
+                                                Content="多人区分"
+                                                Style="{StaticResource ModernToggleStyle}"
+                                                ToolTip="开启声纹区分不同说话人（A:/B:）；单人解说或高噪游戏视频建议关闭"
+                                                Unchecked="ConsoleSpeakerDiarToggle_Changed" />
+                                            <CheckBox
+                                                x:Name="ConsoleSpeakerColorToggle"
+                                                Checked="ConsoleSpeakerColorToggle_Changed"
+                                                Content="分人上色"
+                                                Style="{StaticResource ModernToggleStyle}"
+                                                ToolTip="关闭时始终保持你在外观设置中选的字幕颜色，绝不自动变黄"
+                                                Unchecked="ConsoleSpeakerColorToggle_Changed" />
+                                        </StackPanel>
+                                        <Button
+                                            x:Name="ResetSpeakersBtn"
+                                            Height="24"
+                                            Padding="8,0"
+                                            HorizontalAlignment="Right"
+                                            Click="ResetSpeakersBtn_Click"
+                                            Content="重置声纹"
+                                            FontSize="11"
+                                            Style="{StaticResource ModernBtnStyle}"
+                                            ToolTip="换新视频时清空已学习的人物声纹重新识别"
+                                            Visibility="Collapsed" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== 视图 2：外观预览 ==================== -->
+                <ScrollViewer
+                    x:Name="ViewAppearance"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Style="{StaticResource ModernScrollViewerStyle}"
+                    VerticalScrollBarVisibility="Auto"
+                    Visibility="Collapsed">
+                    <ScrollViewer.RenderTransform>
+                        <TranslateTransform />
+                    </ScrollViewer.RenderTransform>
+                    <StackPanel Margin="18,16,18,22">
+
+                        <!-- 实时字幕预览画板（默认跟随深/浅主题，右上角可随时切换亮/暗模拟画面） -->
+                        <Border
+                            x:Name="PreviewCanvasBorder"
+                            MinHeight="126"
+                            Margin="0,0,0,14"
+                            Background="{DynamicResource BgPreviewStartBrush}"
+                            BorderBrush="{DynamicResource BorderMonitorBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14">
+                            <Grid>
+                                <TextBlock
+                                    x:Name="PreviewHintText"
+                                    Margin="12,8"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                    Text="实时字幕预览（下方调整立即同步到桌面悬浮窗）" />
+                                <Button
+                                    x:Name="PreviewCanvasToggleBtn"
+                                    Height="22"
+                                    Margin="0,7,10,0"
+                                    Padding="8,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Click="PreviewCanvasToggleBtn_Click"
+                                    Content="画布：随主题"
+                                    FontSize="11"
+                                    Style="{StaticResource ModernBtnStyle}"
+                                    ToolTip="切换预览底图明暗（默认随当前主题，可临时切暗/亮对比字幕描边）" />
+                                <Border
+                                    x:Name="PreviewBgBorder"
+                                    MaxWidth="660"
+                                    Margin="18,26,18,12"
+                                    Padding="16,8"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Background="#A0000000"
+                                    CornerRadius="12">
+                                    <StackPanel x:Name="PreviewAnimHost">
+                                        <StackPanel.RenderTransform>
+                                            <TranslateTransform x:Name="PreviewSlideTx" Y="0" />
+                                        </StackPanel.RenderTransform>
+                                        <local:StrokeDecorator x:Name="PreviewTransStroke" Stroke="Black" StrokeThickness="1.5">
+                                            <TextBlock x:Name="PreviewTransText" FontSize="20" TextAlignment="Center" TextWrapping="Wrap">
+                                                <Run x:Name="PreviewPrevRun" Text="上一句台词会略微变暗便于区分&#x0a;" />
+                                                <Run x:Name="PreviewCurrRun" Text="当前正在说的字幕清晰高亮显示" />
+                                            </TextBlock>
+                                        </local:StrokeDecorator>
+                                        <local:StrokeDecorator x:Name="PreviewOrigStroke" Stroke="Black" StrokeThickness="1">
+                                            <TextBlock x:Name="PreviewOrigText" Margin="0,4,0,0" FontSize="13" Opacity="0.82" Text="Original speech subtitle preview line" TextAlignment="Center" Visibility="Collapsed" />
+                                        </local:StrokeDecorator>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- 双列可视化调参 -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Margin="0,0,0,12" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="字体与配色" />
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字幕字号" />
+                                        <TextBlock x:Name="FontSizeValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="18 px" />
+                                    </Grid>
+                                    <Slider x:Name="FontSizeSlider" Margin="0,0,0,12" Maximum="38" Minimum="10" Style="{StaticResource ModernSliderStyle}" ValueChanged="AppearanceSlider_ValueChanged" />
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="文字描边粗细" />
+                                        <TextBlock x:Name="StrokeValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="1.5 px" />
+                                    </Grid>
+                                    <Slider x:Name="StrokeSlider" Margin="0,0,0,10" Maximum="6" Minimum="0" SmallChange="0.5" Style="{StaticResource ModernSliderStyle}" TickFrequency="0.5" ValueChanged="AppearanceSlider_ValueChanged" />
+
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <Grid Margin="0,0,0,3">
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="行间距" />
+                                                <TextBlock x:Name="LineSpacingValText" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="1.35x" />
+                                            </Grid>
+                                            <Slider x:Name="LineSpacingSlider" Maximum="2.2" Minimum="1.0" SmallChange="0.05" Style="{StaticResource ModernSliderStyle}" TickFrequency="0.05" ValueChanged="AppearanceSlider_ValueChanged" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <Grid Margin="0,0,0,3">
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="字间距" />
+                                                <TextBlock x:Name="LetterSpacingValText" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="0.5 px" />
+                                            </Grid>
+                                            <Slider x:Name="LetterSpacingSlider" Maximum="6.0" Minimum="0.0" SmallChange="0.5" Style="{StaticResource ModernSliderStyle}" TickFrequency="0.5" ValueChanged="AppearanceSlider_ValueChanged" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Margin="0,0,0,6" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字体粗细" />
+                                    <WrapPanel Margin="0,0,0,12">
+                                        <RadioButton x:Name="BoldNoneBtn" Checked="Bold_Checked" Content="常规" GroupName="FontBoldGroup" Style="{StaticResource PillRadioStyle}" Tag="0" />
+                                        <RadioButton x:Name="BoldTransBtn" Checked="Bold_Checked" Content="译文加粗" GroupName="FontBoldGroup" Style="{StaticResource PillRadioStyle}" Tag="1" />
+                                        <RadioButton x:Name="BoldBothBtn" Checked="Bold_Checked" Content="全部加粗" GroupName="FontBoldGroup" Style="{StaticResource PillRadioStyle}" Tag="3" />
+                                    </WrapPanel>
+
+                                    <TextBlock Margin="0,0,0,8" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字幕文字颜色" />
+                                    <StackPanel x:Name="FontColorPalette" Orientation="Horizontal" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Margin="0,0,0,12" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="背景与行为" />
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字幕栏宽度（也可直接拖悬浮窗左右边）" />
+                                        <TextBlock x:Name="WidthValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="860 px" />
+                                    </Grid>
+                                    <Slider x:Name="WidthSlider" Margin="0,0,0,10" Maximum="1600" Minimum="420" SmallChange="20" Style="{StaticResource ModernSliderStyle}" TickFrequency="20" ValueChanged="AppearanceSlider_ValueChanged" />
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="背景不透明度（0% 为纯透明）" />
+                                        <TextBlock x:Name="OpacityValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="60%" />
+                                    </Grid>
+                                    <Slider x:Name="OpacitySlider" Margin="0,0,0,10" Maximum="250" Minimum="0" Style="{StaticResource ModernSliderStyle}" ValueChanged="AppearanceSlider_ValueChanged" />
+
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                                            <TextBlock Margin="0,0,0,6" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="背景底色" />
+                                            <StackPanel x:Name="BgColorPalette" Orientation="Horizontal" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Margin="0,0,0,6" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="文字对齐" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="AlignCenterBtn" Checked="Align_Checked" Content="居中" GroupName="AlignGroup" Style="{StaticResource PillRadioStyle}" Tag="center" />
+                                                <RadioButton x:Name="AlignLeftBtn" Checked="Align_Checked" Content="左对齐" GroupName="AlignGroup" Style="{StaticResource PillRadioStyle}" Tag="left" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="静音自动隐藏时间" />
+                                        <TextBlock x:Name="AutoHideValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="4 秒" />
+                                    </Grid>
+                                    <Slider x:Name="AutoHideSlider" Margin="0,0,0,12" Maximum="20" Minimum="0" Style="{StaticResource ModernSliderStyle}" ValueChanged="AppearanceSlider_ValueChanged" />
+
+                                    <Grid Margin="0,0,0,10">
+                                        <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="保留显示上一句数" />
+                                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                            <RadioButton x:Name="Hist0Btn" Checked="DisplaySent_Checked" Content="0 句" GroupName="DispSent" Style="{StaticResource PillRadioStyle}" Tag="0" />
+                                            <RadioButton x:Name="Hist1Btn" Checked="DisplaySent_Checked" Content="1 句" GroupName="DispSent" Style="{StaticResource PillRadioStyle}" Tag="1" />
+                                            <RadioButton x:Name="Hist2Btn" Checked="DisplaySent_Checked" Content="2 句" GroupName="DispSent" Style="{StaticResource PillRadioStyle}" Tag="2" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,10">
+                                        <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字幕入画特效" />
+                                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                            <RadioButton x:Name="FxSlideBtn" Checked="TransitionEffect_Checked" Content="歌词上推" GroupName="TransFx" Style="{StaticResource PillRadioStyle}" Tag="SlideUp" />
+                                            <RadioButton x:Name="FxFadeBtn" Checked="TransitionEffect_Checked" Content="柔雾淡入" GroupName="TransFx" Style="{StaticResource PillRadioStyle}" Tag="Fade" />
+                                            <RadioButton x:Name="FxNoneBtn" Checked="TransitionEffect_Checked" Content="无动画" GroupName="TransFx" Style="{StaticResource PillRadioStyle}" Tag="None" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid>
+                                        <CheckBox x:Name="AutoOpenOverlayToggle" VerticalAlignment="Center" Checked="AutoOpenOverlayToggle_Changed" Content="启动自动开悬浮窗" Style="{StaticResource ModernToggleStyle}" Unchecked="AutoOpenOverlayToggle_Changed" />
+                                        <Button Height="26" Padding="10,0" HorizontalAlignment="Right" Click="ResetOverlayPosBtn_Click" Content="复位居中" FontSize="11.5" Style="{StaticResource ModernBtnStyle}" ToolTip="把悬浮字幕条复位到屏幕正下方居中并解锁" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== 视图 3：引擎设置 ==================== -->
+                <ScrollViewer
+                    x:Name="ViewEngine"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Style="{StaticResource ModernScrollViewerStyle}"
+                    VerticalScrollBarVisibility="Auto"
+                    Visibility="Collapsed">
+                    <ScrollViewer.RenderTransform>
+                        <TranslateTransform />
+                    </ScrollViewer.RenderTransform>
+                    <StackPanel Margin="18,16,18,22">
+
+                        <!-- 卡片 0：多听写模型切换与优劣对比（按片源类型一键切/一键下载） -->
+                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="听写模型库（按片源需求一键切换）" />
+                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="所有本地权重均下载到 D 盘 models 目录，0 显存占用" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ModelDownloadStatusText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
+                                </Grid>
+                                <StackPanel x:Name="ModelCardsPanel" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,12">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="翻译接口与密钥" />
+                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="DeepSeek 走 OpenAI 兼容协议，修改后自动保存" />
+                                    </StackPanel>
+                                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                        <Button x:Name="LegacyApiConfigBtn" Height="30" Margin="0,0,8,0" Padding="10,0" Click="LegacyApiConfigBtn_Click" Content="其他引擎配置" FontSize="12" Style="{StaticResource ModernBtnStyle}" Visibility="Collapsed" />
+                                        <Button x:Name="TestApiBtn" Height="30" Padding="12,0" Click="TestApiBtn_Click" Content="测试连接" FontSize="12" Style="{StaticResource ModernPrimaryBtnStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="接口协议" />
+                                        <ComboBox x:Name="EngineApiCombo" Height="34" SelectionChanged="EngineApiCombo_SelectionChanged" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="目标语言" />
+                                        <ComboBox x:Name="EngineTargetLangCombo" Height="34" IsEditable="True" LostFocus="EngineTargetLangCombo_Changed" SelectionChanged="EngineTargetLangCombo_Changed" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
+                                        <Border x:Name="ApiTestResultBox" Height="34" Padding="10,0" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
+                                            <TextBlock x:Name="ApiTestResultText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="点击右上角「测试连接」验证当前 API 延迟与译文" TextTrimming="CharacterEllipsis" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel x:Name="OpenAiDirectPanel">
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="API 地址 (Endpoint)" />
+                                            <TextBox x:Name="ApiUrlBox" Height="34" Style="{StaticResource ModernTextBoxStyle}" TextChanged="OpenAiField_Changed" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="模型名称 (Model)" />
+                                            <TextBox x:Name="ModelNameBox" Height="34" Style="{StaticResource ModernTextBoxStyle}" TextChanged="OpenAiField_Changed" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="API Key" />
+                                            <TextBox x:Name="ApiKeyBox" Height="34" Style="{StaticResource ModernTextBoxStyle}" TextChanged="OpenAiField_Changed" />
+                                        </StackPanel>
+                                        <Button x:Name="ToggleKeyMaskBtn" Grid.Column="2" Height="34" VerticalAlignment="Bottom" Click="ToggleKeyMaskBtn_Click" Content="隐藏密钥" FontSize="12" Style="{StaticResource ModernBtnStyle}" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <TextBlock Margin="0,0,0,12" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="上下文语境与提示词" />
+
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="22" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="22" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <CheckBox x:Name="ContextAwareToggle" Grid.Column="0" VerticalAlignment="Center" Checked="EngineMisc_Changed" Content="上下文联想" Style="{StaticResource ModernToggleStyle}" Unchecked="EngineMisc_Changed" />
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <Grid Margin="0,0,0,2">
+                                            <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="参考前文句数" />
+                                            <TextBlock x:Name="NumContextValText" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="3 句" />
+                                        </Grid>
+                                        <Slider x:Name="NumContextSlider" Maximum="8" Minimum="1" Style="{StaticResource ModernSliderStyle}" ValueChanged="NumContextSlider_ValueChanged" />
+                                    </StackPanel>
+
+                                    <CheckBox x:Name="LatencyShowToggle" Grid.Column="4" VerticalAlignment="Center" Checked="EngineMisc_Changed" Content="显示翻译耗时" Style="{StaticResource ModernToggleStyle}" Unchecked="EngineMisc_Changed" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="AI 帮写与自定义提示词库（不用手打，输入类型让 API 自动生成）" />
+                                    <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="生成后自动存入控制台预设" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="6" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="EngineAiIdeaBox"
+                                        Grid.Column="0"
+                                        Height="32"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        KeyDown="EngineAiIdeaBox_KeyDown"
+                                        Style="{StaticResource ModernTextBoxStyle}"
+                                        ToolTip="输入想要的新风格，例如：硬核科技评测、VTuber杂谈梗、悬疑美剧、ASMR耳语..." />
+                                    <Button
+                                        x:Name="EngineAiGenBtn"
+                                        Grid.Column="2"
+                                        Height="32"
+                                        Padding="12,0"
+                                        Click="EngineAiGenBtn_Click"
+                                        Content="AI 生成新风格"
+                                        FontSize="12"
+                                        Style="{StaticResource ModernPrimaryBtnStyle}" />
+                                    <Button
+                                        x:Name="EngineSavePresetBtn"
+                                        Grid.Column="4"
+                                        Height="32"
+                                        Padding="10,0"
+                                        Click="EngineSavePresetBtn_Click"
+                                        Content="存为预设"
+                                        FontSize="12"
+                                        Style="{StaticResource ModernBtnStyle}"
+                                        ToolTip="将下方编辑框里的当前提示词保存为一个新预设按钮" />
+                                </Grid>
+
+                                <!-- 已保存的自建预设管理条（点击应用，点 × 删除） -->
+                                <WrapPanel x:Name="EngineCustomPresetsWrap" Margin="0,0,0,8" Visibility="Collapsed" />
+
+                                <Grid Margin="0,0,0,6">
+                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="系统翻译提示词 (Prompt，{0} 自动替换为目标语言)" />
+                                    <TextBlock HorizontalAlignment="Right" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="修改后自动生效" />
+                                </Grid>
+                                <TextBox x:Name="PromptEditorBox" Height="88" Padding="10,8" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="PromptEditorBox_TextChanged" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+
+                                <Grid Margin="0,12,0,6">
+                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="固定术语 / 人名译名表（每行一条：原文=译文，例如 Tifa=蒂法）" />
+                                    <TextBlock HorizontalAlignment="Right" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="自动注入翻译提示词，固定译名永不翻歪" />
+                                </Grid>
+                                <TextBox x:Name="GlossaryEditorBox" Height="64" Padding="10,7" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="GlossaryEditorBox_TextChanged" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== 视图 4：历史记录 ==================== -->
+                <Grid x:Name="ViewHistory" Margin="18,14,18,16" Visibility="Collapsed">
+                    <Grid.RenderTransform>
+                        <TranslateTransform />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 同声传译归档控制栏（默认暂停不写盘，需要记录在案时手动开启） -->
+                    <Border
+                        Grid.Row="0"
+                        Margin="0,0,0,10"
+                        Padding="12,9"
+                        Background="{DynamicResource BgCardBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                        <Grid>
+                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                <Ellipse
+                                    x:Name="HistoryRecDot"
+                                    Width="8"
+                                    Height="8"
+                                    Margin="0,0,8,0"
+                                    Fill="{DynamicResource TextMutedBrush}" />
+                                <TextBlock
+                                    x:Name="HistoryRecStatusText"
+                                    VerticalAlignment="Center"
+                                    FontSize="12.5"
+                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                    Text="历史记录已暂停（默认不写盘；会议/同传需归档时点击右侧开始）" />
+                            </StackPanel>
+                            <Button
+                                x:Name="HistoryRecToggleBtn"
+                                Height="30"
+                                Padding="14,0"
+                                HorizontalAlignment="Right"
+                                Click="HistoryRecToggleBtn_Click"
+                                Content="开始记录"
+                                FontSize="12"
+                                Style="{StaticResource ModernPrimaryBtnStyle}" />
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <TextBox x:Name="HistorySearchInput" Width="210" Height="34" KeyDown="HistorySearchInput_KeyDown" Style="{StaticResource ModernTextBoxStyle}" ToolTip="输入关键字按回车搜索" />
+                            <Button Height="34" Margin="8,0,0,0" Padding="12,0" Click="HistorySearchBtn_Click" Content="搜索" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                            <Button Height="34" Margin="6,0,0,0" Padding="12,0" Click="HistoryRefreshBtn_Click" Content="刷新" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="HistoryExportTxtBtn" Height="34" Margin="0,0,6,0" Padding="11,0" Click="HistoryExportTxtBtn_Click" Content="导出 TXT" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                            <Button Height="34" Margin="0,0,6,0" Padding="11,0" Click="HistoryExportBtn_Click" Content="导出 CSV" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                            <Button Height="34" Padding="11,0" Click="HistoryClearRequestBtn_Click" Content="清空历史" FontSize="12.5" Style="{StaticResource ModernDangerBtnStyle}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border
+                        x:Name="HistoryClearConfirmBar"
+                        Grid.Row="2"
+                        Margin="0,0,0,10"
+                        Padding="12,8"
+                        Background="{DynamicResource BgConfirmBarBrush}"
+                        BorderBrush="{DynamicResource BorderDangerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Visibility="Collapsed">
+                        <Grid>
+                            <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextDangerBrush}" Text="确认永久清空所有历史翻译记录？此操作不可恢复。" />
+                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                <Button Margin="0,0,8,0" Padding="10,4" Click="HistoryClearCancel_Click" Content="取消" FontSize="12" Style="{StaticResource ModernBtnStyle}" />
+                                <Button Padding="10,4" Click="HistoryClearConfirm_Click" Content="确认清空" FontSize="12" Style="{StaticResource ModernDangerBtnStyle}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="3" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12">
+                        <DataGrid
+                            x:Name="HistoryGrid"
+                            AlternatingRowBackground="{DynamicResource BgTableAltRowBrush}"
+                            AutoGenerateColumns="False"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            CanUserAddRows="False"
+                            CanUserResizeRows="False"
+                            Foreground="{DynamicResource TextPrimaryBrush}"
+                            GridLinesVisibility="Horizontal"
+                            HeadersVisibility="Column"
+                            HorizontalGridLinesBrush="{DynamicResource BorderSubtleBrush}"
+                            IsReadOnly="True"
+                            RowBackground="Transparent"
+                            SelectionMode="Single">
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="{DynamicResource BgTableHeaderBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                    <Setter Property="FontSize" Value="12" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="Padding" Value="12,9" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                                    <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+                            <DataGrid.CellStyle>
+                                <Style TargetType="DataGridCell">
+                                    <Setter Property="Padding" Value="10,8" />
+                                    <Setter Property="BorderThickness" Value="0" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="DataGridCell">
+                                                <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                                    <ContentPresenter VerticalAlignment="Center" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource BgTableSelBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.CellStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Width="125" Binding="{Binding Timestamp}" Header="时间">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                            <Setter Property="FontSize" Value="11.5" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Width="*" Binding="{Binding SourceText}" Header="识别原文">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Width="1.2*" Binding="{Binding TranslatedText}" Header="中文译文">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            <Setter Property="FontWeight" Value="Medium" />
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <StackPanel Grid.Row="4" Margin="0,10,0,0" HorizontalAlignment="Center" Orientation="Horizontal">
+                        <Button Padding="12,5" Click="HistoryPrevPage_Click" Content="上一页" FontSize="12" Style="{StaticResource ModernBtnStyle}" />
+                        <TextBlock x:Name="HistoryPageText" Margin="14,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="1 / 1" />
+                        <Button Padding="12,5" Click="HistoryNextPage_Click" Content="下一页" FontSize="12" Style="{StaticResource ModernBtnStyle}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 底部全局轻量 Toast 提示胶囊 -->
+                <Border
+                    x:Name="ToastBanner"
+                    Margin="20,0,20,16"
+                    Padding="14,8"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Background="{DynamicResource BgToastBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="ToastDot" Width="8" Height="8" Margin="0,0,8,0" Fill="{DynamicResource AccentBrush}" />
+                        <TextBlock x:Name="ToastText" MaxWidth="620" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

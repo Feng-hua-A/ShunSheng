@@ -1,0 +1,219 @@
+﻿<Page
+    x:Class="LiveCaptionsTranslator.CaptionPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:LiveCaptionsTranslator"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="字幕"
+    Background="{StaticResource AppBgBrush}"
+    FontFamily="{StaticResource AppFont}"
+    JournalEntry.KeepAlive="True"
+    mc:Ignorable="d">
+
+    <Grid Margin="14,10,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="OriginalCaption_Row" Height="Auto" />
+            <RowDefinition x:Name="TranslatedCaption_Row" Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="CaptionLogCard_Row" Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.Resources>
+            <Style x:Key="CaptionBlockStyle" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </Grid.Resources>
+
+        <!-- 可选原文条（默认隐藏） -->
+        <Border
+            x:Name="OriginalCaptionCard"
+            Grid.Row="0"
+            Margin="0,0,0,8"
+            Padding="14,8"
+            Background="#141821"
+            BorderBrush="{StaticResource AppBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10">
+            <TextBlock
+                x:Name="OriginalCaption"
+                Background="Transparent"
+                Cursor="Hand"
+                FontSize="13.5"
+                Foreground="{StaticResource AppTextSecondaryBrush}"
+                MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
+                Style="{StaticResource CaptionBlockStyle}"
+                Text="{Binding DisplayOriginalCaption, UpdateSourceTrigger=PropertyChanged}"
+                TextAlignment="Center"
+                ToolTip="点击复制原文" />
+        </Border>
+
+        <!-- 主译文舞台卡片（含空态小白引导） -->
+        <Border
+            Grid.Row="1"
+            MinHeight="86"
+            Padding="20,14"
+            Background="{StaticResource AppSurfaceBrush}"
+            BorderBrush="#2C3850"
+            BorderThickness="1"
+            CornerRadius="12">
+            <Grid>
+                <!-- 空态引导：无译文时显示，一出字自动隐藏 -->
+                <StackPanel
+                    x:Name="EmptyGuidePanel"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                    <TextBlock
+                        x:Name="EmptyGuideTitle"
+                        HorizontalAlignment="Center"
+                        FontSize="15.5"
+                        FontWeight="Medium"
+                        Foreground="#C6D1E5"
+                        Text="正在监听音频 · 播放视频即可自动出中文字幕" />
+                    <TextBlock
+                        x:Name="EmptyGuideSub"
+                        Margin="0,5,0,0"
+                        HorizontalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{StaticResource AppTextSecondaryBrush}"
+                        Text="若看日语视频请先去左侧「设置」将源语音切换为日语" />
+                </StackPanel>
+
+                <!-- 实时大字中文译文 -->
+                <TextBlock
+                    x:Name="TranslatedCaption"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Center"
+                    Background="Transparent"
+                    Cursor="Hand"
+                    FontSize="22"
+                    FontWeight="SemiBold"
+                    Foreground="{StaticResource AppTextPrimaryBrush}"
+                    MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
+                    Style="{StaticResource CaptionBlockStyle}"
+                    Text="{Binding DisplayTranslatedCaption, UpdateSourceTrigger=PropertyChanged}"
+                    TextAlignment="Center"
+                    ToolTip="点击复制译文" />
+            </Grid>
+        </Border>
+
+        <!-- 底部直观状态与中文快捷胶囊条（小白无需猜图标） -->
+        <Border
+            Grid.Row="2"
+            Margin="0,8,0,0"
+            Padding="12,6"
+            Background="#131720"
+            BorderBrush="{StaticResource AppDividerBrush}"
+            BorderThickness="1"
+            CornerRadius="9">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <Border
+                        x:Name="StatusDot"
+                        Width="8"
+                        Height="8"
+                        Margin="0,0,7,0"
+                        VerticalAlignment="Center"
+                        Background="#34D399"
+                        CornerRadius="4" />
+                    <TextBlock
+                        x:Name="StatusSummaryText"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="#B8C4D8"
+                        Text="监听中 · 源语音: 英语 · 引擎: DeepSeek" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <ui:Button
+                        x:Name="QuickOverlayBtn"
+                        Height="26"
+                        Margin="0,0,6,0"
+                        Padding="10,0"
+                        Appearance="Secondary"
+                        Click="QuickOverlayBtn_Click"
+                        CornerRadius="6"
+                        FontSize="12"
+                        Content="悬浮窗: 关" />
+                    <ui:Button
+                        x:Name="QuickLockBtn"
+                        Height="26"
+                        Margin="0,0,6,0"
+                        Padding="10,0"
+                        Appearance="Secondary"
+                        Click="QuickLockBtn_Click"
+                        CornerRadius="6"
+                        FontSize="12"
+                        Content="穿透: 未锁" />
+                    <ui:Button
+                        x:Name="QuickPauseBtn"
+                        Height="26"
+                        Padding="10,0"
+                        Appearance="Secondary"
+                        Click="QuickPauseBtn_Click"
+                        CornerRadius="6"
+                        FontSize="12"
+                        Content="暂停" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 近期字幕记录卡片区 -->
+        <Border
+            x:Name="LogCards"
+            Grid.Row="3"
+            Margin="0,8,0,0"
+            Padding="2"
+            VerticalAlignment="Top"
+            Background="Transparent">
+            <ItemsControl
+                x:Name="LogCardItems"
+                MinHeight="40"
+                ItemsSource="{Binding DisplayLogCards, UpdateSourceTrigger=PropertyChanged}"
+                VirtualizingPanel.IsVirtualizing="True">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border
+                            Margin="0,0,0,8"
+                            Padding="14,10"
+                            Background="#141922"
+                            BorderBrush="{StaticResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10">
+                            <StackPanel>
+                                <TextBlock
+                                    x:Name="OriginalCaptionLog"
+                                    Margin="0,0,0,4"
+                                    Background="Transparent"
+                                    Cursor="Hand"
+                                    FontSize="12"
+                                    Foreground="{StaticResource AppTextSecondaryBrush}"
+                                    MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
+                                    Style="{StaticResource CaptionBlockStyle}"
+                                    Text="{Binding SourceText}"
+                                    ToolTip="点击复制" />
+                                <TextBlock
+                                    x:Name="TranslatedCaptionLog"
+                                    Background="Transparent"
+                                    Cursor="Hand"
+                                    FontSize="15.5"
+                                    FontWeight="Medium"
+                                    Foreground="{StaticResource AppTextPrimaryBrush}"
+                                    MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
+                                    Style="{StaticResource CaptionBlockStyle}"
+                                    Text="{Binding TranslatedText}"
+                                    ToolTip="点击复制" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </Grid>
+</Page>

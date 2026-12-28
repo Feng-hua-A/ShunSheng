@@ -1,0 +1,37 @@
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+==============================================
+
+ShunSheng (瞬声同译) is a derivative work based on LiveCaptions-Translator
+and incorporates open-source components listed below.
+
+------------------------------------------------------------------------
+1. LiveCaptions-Translator (Upstream Base Project)
+   Repository: https://github.com/SakiRinn/LiveCaptions-Translator
+   Copyright (c) 2024 SakiRinn and other contributors
+   License: Apache License 2.0 (see LICENSE file)
+   Modification Notice:
+   ShunSheng retains portions of the original configuration, SQLite history
+   storage, translation API adapters, and Windows LiveCaptions fallback while
+   extensively rebuilding the UI, adding local Sherpa-ONNX multi-model ASR,
+   GTCRN denoising, WASAPI adaptive AGC, Win11 per-app audio isolation,
+   3D-Speaker diarization, streaming SSE translation, AI prompt preset
+   generation, dual-slot overlay animations, and ZH/EN localization.
+
+------------------------------------------------------------------------
+2. sherpa-onnx (Next-gen Kaldi)
+   Repository: https://github.com/k2-fsa/sherpa-onnx
+   License: Apache License 2.0
+
+------------------------------------------------------------------------
+3. NAudio
+   Repository: https://github.com/naudio/NAudio
+   License: MIT License
+
+------------------------------------------------------------------------
+4. WPF-UI
+   Repository: https://github.com/lepoco/wpfui
+   License: MIT License
+
+------------------------------------------------------------------------
+5. Microsoft.Data.Sqlite & CsvHelper
+   Licenses: MIT / Apache-2.0 / MS-PL
