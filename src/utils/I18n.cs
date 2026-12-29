@@ -130,8 +130,12 @@ namespace LiveCaptionsTranslator.utils
             ["复位居中"] = "Reset Center",
 
             // 视图 3：引擎设置
+            ["窗口关闭与后台驻留"] = "Window Close & Background Tray",
+            ["关闭主窗口时默认收起到右下角系统托盘，悬浮字幕与听写继续后台运行；也可切换为直接退出程序"] = "Minimize to system tray on close so live subtitles keep running, or exit directly",
+            ["后台驻留（托盘）"] = "Minimize to Tray",
+            ["直接退出程序"] = "Exit Directly",
             ["听写模型库（按片源需求一键切换）"] = "Local ASR Model Library (One-Click Switch)",
-            ["所有本地权重均下载到 D 盘 models 目录，0 显存占用"] = "All local weights run on CPU (0 VRAM) inside the models folder",
+            ["所有本地权重均保存在程序 models 目录，0 显存占用"] = "All local weights run on CPU (0 VRAM) inside the models folder",
             ["翻译接口与密钥"] = "Translation API & Key",
             ["DeepSeek 走 OpenAI 兼容协议，修改后自动保存"] = "DeepSeek uses OpenAI-compatible protocol; changes save automatically",
             ["其他引擎配置"] = "Other Engines",

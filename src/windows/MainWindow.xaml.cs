@@ -80,6 +80,8 @@ namespace LiveCaptionsTranslator
         private bool? previewCanvasLightOverride = null; // null=跟随主题, true=亮底, false=暗底
         private string rawApiKeyCache = string.Empty;
         private SettingWindow? legacySettingWindow;
+        private TrayIconHelper? trayIcon;
+        private bool isForceExit = false;
 
         private int historyPage = 1;
         private int historyMaxPage = 1;
@@ -114,6 +116,7 @@ namespace LiveCaptionsTranslator
                 if (Translator.Setting.MainWindow.AutoOpenOverlay && OverlayWindow == null)
                     OpenOverlayWindow();
 
+                InitTrayIcon();
                 ApplyUiLanguageVisuals();
                 RefreshLiveMonitor();
                 StartOrStopPulseAnimation();
@@ -129,8 +132,70 @@ namespace LiveCaptionsTranslator
                 Translator.Caption.PropertyChanged -= Caption_PropertyChanged;
                 Translator.TranslationLogged -= OnTranslationLogged;
                 Translator.AsrStateChanged -= RefreshHeaderAndConsoleButtons;
+                trayIcon?.Dispose();
+                trayIcon = null;
                 OverlayWindow?.Close();
             };
+        }
+
+        private void InitTrayIcon()
+        {
+            if (trayIcon != null) return;
+            try
+            {
+                trayIcon = new TrayIconHelper();
+                trayIcon.ShowRequested += () => Dispatcher.BeginInvoke(new Action(RestoreFromTray));
+                trayIcon.ToggleOverlayRequested += () => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (OverlayWindow == null) OpenOverlayWindow();
+                    else CloseOverlayWindow();
+                }));
+                trayIcon.ToggleClickThroughRequested += () => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (OverlayWindow == null) OpenOverlayWindow();
+                    SetOverlayClickThrough(!Translator.Setting.OverlayWindow.ClickThrough);
+                }));
+                trayIcon.TogglePauseRequested += () => Dispatcher.BeginInvoke(new Action(TogglePauseTranslation));
+                trayIcon.ExitRequested += () => Dispatcher.BeginInvoke(new Action(ExitApplicationCompletely));
+            }
+            catch
+            {
+                trayIcon = null;
+            }
+        }
+
+        public void HideToTray()
+        {
+            Hide();
+            trayIcon?.ShowMinimizedBalloonOnce();
+        }
+
+        public void RestoreFromTray()
+        {
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            Activate();
+            Focus();
+        }
+
+        public void ExitApplicationCompletely()
+        {
+            isForceExit = true;
+            trayIcon?.Dispose();
+            trayIcon = null;
+            Close();
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            if (!isForceExit && Translator.Setting?.MainWindow?.MinimizeToTrayOnClose == true && trayIcon != null)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            base.OnClosing(e);
         }
 
         private void SystemEvents_UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
@@ -364,6 +429,7 @@ namespace LiveCaptionsTranslator
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                RestoreFromTray();
                 switch (tabName)
                 {
                     case "appearance": NavAppearance.IsChecked = true; break;
@@ -371,8 +437,6 @@ namespace LiveCaptionsTranslator
                     case "history": NavHistory.IsChecked = true; break;
                     default: NavConsole.IsChecked = true; break;
                 }
-                if (WindowState == WindowState.Minimized)
-                    WindowState = WindowState.Normal;
                 Activate();
             }));
         }
@@ -498,6 +562,8 @@ namespace LiveCaptionsTranslator
             FxFadeBtn.IsChecked = fx == "fade";
             FxNoneBtn.IsChecked = fx == "none";
             AutoOpenOverlayToggle.IsChecked = s.MainWindow.AutoOpenOverlay;
+            CloseToTrayBtn.IsChecked = s.MainWindow.MinimizeToTrayOnClose;
+            CloseExitBtn.IsChecked = !s.MainWindow.MinimizeToTrayOnClose;
 
             EngineApiCombo.ItemsSource = s.Configs.Keys.ToList();
             EngineApiCombo.SelectedItem = s.ApiName;
@@ -893,6 +959,15 @@ namespace LiveCaptionsTranslator
 
                 ConsolePauseBtn.Content = paused ? I18n.T("继续", "Resume") : I18n.T("暂停", "Pause");
                 ConsolePauseBtn.Style = (Style)FindResource(paused ? "ModernWarnBtnStyle" : "ModernBtnStyle");
+
+                bool toTray = Translator.Setting?.MainWindow?.MinimizeToTrayOnClose == true;
+                if (CloseWinBtn != null)
+                {
+                    CloseWinBtn.ToolTip = toTray
+                        ? I18n.T("最小化到后台托盘（可在「引擎设置」切换为直接退出）", "Minimize to system tray (switchable in Engine settings)")
+                        : I18n.T("彻底退出程序", "Exit ShunSheng");
+                }
+                trayIcon?.RefreshMenuLabels(overlayOpen, locked, paused);
 
                 bool showOrig = Translator.Setting.MainWindow.ShowOriginalCaption;
                 ConsoleOriginalText.Visibility = showOrig && !string.IsNullOrWhiteSpace(ConsoleOriginalText.Text)
@@ -1925,6 +2000,21 @@ namespace LiveCaptionsTranslator
             if (isInitializing) return;
             Translator.Setting.ContextAware = ContextAwareToggle.IsChecked == true;
             Translator.Setting.MainWindow.LatencyShow = LatencyShowToggle.IsChecked == true;
+        }
+
+        private void CloseAction_Checked(object sender, RoutedEventArgs e)
+        {
+            if (isInitializing) return;
+            if (sender is RadioButton rb && rb.Tag is string mode)
+            {
+                bool toTray = string.Equals(mode, "tray", StringComparison.OrdinalIgnoreCase);
+                Translator.Setting.MainWindow.MinimizeToTrayOnClose = toTray;
+                RefreshHeaderAndConsoleButtons();
+                ShowToast(toTray
+                    ? I18n.T("已设为「后台驻留」：点关闭按钮将收进托盘继续出字幕", "Close action set to Minimize to Tray")
+                    : I18n.T("已设为「直接退出」：点关闭按钮将直接关闭程序", "Close action set to Exit Directly"),
+                    SnackbarType.Info, 3);
+            }
         }
 
         private void NumContextSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

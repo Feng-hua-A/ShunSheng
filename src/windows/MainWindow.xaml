@@ -203,9 +203,10 @@
                             <Border Width="11" Height="1.6" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" CornerRadius="1" />
                         </Button>
                         <Button
+                            x:Name="CloseWinBtn"
                             Click="CloseBtn_Click"
                             Style="{StaticResource WinCloseButtonStyle}"
-                            ToolTip="关闭程序">
+                            ToolTip="最小化到后台托盘（可在「引擎设置」切换为直接退出）">
                             <Path
                                 Width="10"
                                 Height="10"
@@ -718,13 +719,31 @@
                     </ScrollViewer.RenderTransform>
                     <StackPanel Margin="18,16,18,22">
 
+                        <!-- 卡片 -1：窗口关闭行为与后台托盘驻留 -->
+                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
+                                    <TextBlock FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="窗口关闭与后台驻留" />
+                                    <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="关闭主窗口时默认收起到右下角系统托盘，悬浮字幕与听写继续后台运行；也可切换为直接退出程序" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                                    <RadioButton x:Name="CloseToTrayBtn" Checked="CloseAction_Checked" Content="后台驻留（托盘）" GroupName="CloseBehavior" Style="{StaticResource PillRadioStyle}" Tag="tray" />
+                                    <RadioButton x:Name="CloseExitBtn" Checked="CloseAction_Checked" Content="直接退出程序" GroupName="CloseBehavior" Margin="0" Style="{StaticResource PillRadioStyle}" Tag="exit" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
                         <!-- 卡片 0：多听写模型切换与优劣对比（按片源类型一键切/一键下载） -->
                         <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="听写模型库（按片源需求一键切换）" />
-                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="所有本地权重均下载到 D 盘 models 目录，0 显存占用" />
+                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="所有本地权重均保存在程序 models 目录，0 显存占用" />
                                     </StackPanel>
                                     <TextBlock x:Name="ModelDownloadStatusText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
                                 </Grid>
