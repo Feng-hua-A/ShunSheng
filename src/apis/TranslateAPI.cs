@@ -54,7 +54,7 @@ namespace LiveCaptionsTranslator.apis
         {
             string basePrompt = string.Format(Prompt, targetLanguage);
             var sb = new StringBuilder(basePrompt);
-            sb.Append("\n断句要求：若原台词包含连续多句，请务必用中文标点（。！？）准确断句。");
+            sb.Append("\n听写纠偏与断句要求：输入来自实时语音识别，若存在个别同音错字或断词瑕疵，请结合上下文自动纠偏后再输出自然译文；若原台词包含连续多句，请务必用标点（。！？）准确断句。");
 
             // 注入自定义术语表 / 角色名固定译法
             string glossary = Translator.Setting?.MainWindow?.Glossary ?? string.Empty;
@@ -161,6 +161,18 @@ namespace LiveCaptionsTranslator.apis
             if (response.IsSuccessStatusCode)
             {
                 string responseString = await response.Content.ReadAsStringAsync();
+                try
+                {
+                    using var udoc = JsonDocument.Parse(responseString);
+                    if (udoc.RootElement.TryGetProperty("usage", out var uel) && uel.ValueKind == JsonValueKind.Object)
+                    {
+                        long pt = uel.TryGetProperty("prompt_tokens", out var p1) && p1.ValueKind == JsonValueKind.Number ? p1.GetInt64() : 0;
+                        long ct = uel.TryGetProperty("completion_tokens", out var c1) && c1.ValueKind == JsonValueKind.Number ? c1.GetInt64() : 0;
+                        long hit = uel.TryGetProperty("prompt_cache_hit_tokens", out var h1) && h1.ValueKind == JsonValueKind.Number ? h1.GetInt64() : 0;
+                        ApiUsageTracker.Record(config.ModelName, pt, hit, ct);
+                    }
+                }
+                catch { }
                 var responseObj = JsonSerializer.Deserialize<OpenAIConfig.Response>(responseString);
                 var output = responseObj.choices[0].message.content;
                 return RegexPatterns.ModelThinking().Replace(output, "").Trim();
@@ -258,6 +270,22 @@ namespace LiveCaptionsTranslator.apis
 
                 using var resp = await client.SendAsync(req, cts.Token);
                 string rawResp = await resp.Content.ReadAsStringAsync(cts.Token);
+                if (resp.IsSuccessStatusCode)
+                {
+                    try
+                    {
+                        using var udoc = JsonDocument.Parse(rawResp);
+                        if (udoc.RootElement.TryGetProperty("usage", out var uel))
+                        {
+                            long pt = uel.TryGetProperty("prompt_tokens", out var p1) ? p1.GetInt64() : 0;
+                            long ct = uel.TryGetProperty("completion_tokens", out var c1) ? c1.GetInt64() : 0;
+                            long hit = uel.TryGetProperty("prompt_cache_hit_tokens", out var h1) ? h1.GetInt64() : 0;
+                            ApiUsageTracker.Record(modelName, pt, hit, ct);
+                        }
+                    }
+                    catch { }
+                }
+
                 if (!resp.IsSuccessStatusCode)
                     return (false, $"API 返回 HTTP {(int)resp.StatusCode}：{TextUtil.ShortenDisplaySentence(rawResp, 80)}", null);
 
@@ -369,12 +397,16 @@ namespace LiveCaptionsTranslator.apis
 
             try
             {
-                var reqData = new BaseLLMRequestData(config.ModelName, messages, config.Temperature)
+                var reqPayload = new
                 {
+                    model = config.ModelName,
+                    messages,
+                    temperature = config.Temperature,
+                    max_tokens = 128,
                     stream = true,
-                    max_tokens = 128
+                    stream_options = new { include_usage = true }
                 };
-                string jsonContent = JsonSerializer.Serialize(reqData);
+                string jsonContent = JsonSerializer.Serialize(reqPayload);
                 using var req = new HttpRequestMessage(HttpMethod.Post, TextUtil.NormalizeUrl(config.ApiUrl));
                 req.Headers.Add("Authorization", $"Bearer {config.ApiKey}");
                 req.Content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
@@ -387,6 +419,9 @@ namespace LiveCaptionsTranslator.apis
                 using var reader = new System.IO.StreamReader(stream, Encoding.UTF8);
 
                 var sb = new StringBuilder();
+                long serverPromptTok = 0, serverCacheHitTok = 0, serverCompletionTok = 0;
+                bool gotServerUsage = false;
+
                 while (!reader.EndOfStream)
                 {
                     token.ThrowIfCancellationRequested();
@@ -401,6 +436,21 @@ namespace LiveCaptionsTranslator.apis
                     try
                     {
                         using var doc = JsonDocument.Parse(payload);
+                        if (doc.RootElement.TryGetProperty("usage", out var uel) && uel.ValueKind == JsonValueKind.Object)
+                        {
+                            if (uel.TryGetProperty("prompt_tokens", out var p1) && p1.ValueKind == JsonValueKind.Number)
+                                serverPromptTok = p1.GetInt64();
+                            if (uel.TryGetProperty("completion_tokens", out var c1) && c1.ValueKind == JsonValueKind.Number)
+                                serverCompletionTok = c1.GetInt64();
+                            if (uel.TryGetProperty("prompt_cache_hit_tokens", out var h1) && h1.ValueKind == JsonValueKind.Number)
+                                serverCacheHitTok = h1.GetInt64();
+                            else if (uel.TryGetProperty("prompt_tokens_details", out var ptd) &&
+                                     ptd.TryGetProperty("cached_tokens", out var ct2) && ct2.ValueKind == JsonValueKind.Number)
+                                serverCacheHitTok = ct2.GetInt64();
+                            if (serverPromptTok > 0 || serverCompletionTok > 0)
+                                gotServerUsage = true;
+                        }
+
                         if (doc.RootElement.TryGetProperty("choices", out var choices) &&
                             choices.GetArrayLength() > 0 &&
                             choices[0].TryGetProperty("delta", out var delta) &&
@@ -421,6 +471,16 @@ namespace LiveCaptionsTranslator.apis
                 }
 
                 string finalOut = RegexPatterns.ModelThinking().Replace(sb.ToString(), "").Replace("🔤", "").Trim();
+                if (gotServerUsage)
+                {
+                    ApiUsageTracker.Record(config.ModelName, serverPromptTok, serverCacheHitTok, serverCompletionTok);
+                }
+                else if (!string.IsNullOrEmpty(finalOut))
+                {
+                    long estIn = messages.Sum(m => ApiUsageTracker.EstimateTokens(m.content) + 4);
+                    long estOut = ApiUsageTracker.EstimateTokens(finalOut);
+                    ApiUsageTracker.Record(config.ModelName, estIn, 0, estOut);
+                }
                 return string.IsNullOrEmpty(finalOut) ? await OpenAI(text, token) : finalOut;
             }
             catch (OperationCanceledException)

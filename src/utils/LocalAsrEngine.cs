@@ -38,6 +38,7 @@ namespace LiveCaptionsTranslator.utils
         private ProcessLoopbackCapture? processCapture;
         private VoiceActivityDetector? vad;
         private OfflineRecognizer? recognizer;
+        private VulkanWhisperRunner? vulkanRunner;
         private OfflineSpeechDenoiser? denoiser;
         private CancellationTokenSource? workerCts;
         private Task? workerTask;
@@ -46,14 +47,19 @@ namespace LiveCaptionsTranslator.utils
         private string currentLanguage = "auto";
         private string currentAudioProcess = "";
         private string activeAudioLabel = "全部系统声音";
+        private string activeComputeLabel = "CPU";
+        private string currentAccelMode = "Auto";
+        private string currentSelectedGpu = "Auto";
         private volatile bool isRunning = false;
         private volatile bool isPaused = false;
         private volatile bool enableLivePartial = true;
         private volatile bool enableDenoiser = true;
         private volatile bool enableSpeakerDiarization = false;
 
-        // 实时自适应 AGC 状态（把低至 5% 的外置 DAC 系统音量平滑抬升到标准语音电平）
+        // 实时自适应 AGC 状态 + 跨帧连续 4 阶巴特沃斯抗混叠低通滤波器（消除 48k/96k->16k 高频混叠杂波）
         private float agcSmoothGain = 1.0f;
+        private AntiAliasFilter? antiAliasFilter;
+        private int antiAliasFilterRate = 0;
 
         public bool IsRunning => isRunning;
         public bool IsPaused { get => isPaused; set => isPaused = value; }
@@ -74,6 +80,7 @@ namespace LiveCaptionsTranslator.utils
         public string CurrentLanguage => currentLanguage;
         public string CurrentAudioProcess => currentAudioProcess;
         public string ActiveAudioLabel => activeAudioLabel;
+        public string ActiveComputeLabel => activeComputeLabel;
         public bool IsDenoiserReady => denoiser != null;
         public bool IsSpeakerDiarizerReady => speakerDiarizer.IsReady;
 
@@ -114,17 +121,23 @@ namespace LiveCaptionsTranslator.utils
 
         public void ResetSpeakers() => speakerDiarizer.Reset();
 
-        public bool Start(string modelId = "SenseVoice", string language = "auto", string audioProcess = "", bool denoiserOn = true)
+        public bool Start(string modelId = "SenseVoice", string language = "auto", string audioProcess = "", bool denoiserOn = true,
+            string acceleratorMode = "Auto", string selectedGpuName = "Auto")
         {
             Stop();
             currentModelId = string.IsNullOrWhiteSpace(modelId) ? "SenseVoice" : modelId;
             currentLanguage = NormalizeLangCode(language);
             currentAudioProcess = audioProcess ?? "";
+            currentAccelMode = string.IsNullOrWhiteSpace(acceleratorMode) ? "Auto" : acceleratorMode;
+            currentSelectedGpu = string.IsNullOrWhiteSpace(selectedGpuName) ? "Auto" : selectedGpuName;
             enableDenoiser = denoiserOn;
             agcSmoothGain = 1.0f;
+            antiAliasFilter = null;
+            antiAliasFilterRate = 0;
             LastError = string.Empty;
 
-            if (!AreModelsAvailable(currentModelId, out string msg))
+            if (!AreModelsAvailable(currentModelId, out string msg) &&
+                !(string.Equals(currentModelId, "WhisperTurbo", StringComparison.OrdinalIgnoreCase) && VulkanWhisperRunner.IsGgmlModelDownloaded() && GpuAccelerator.IsVulkanRuntimeInstalled()))
             {
                 LastError = msg;
                 StatusChanged?.Invoke(msg);
@@ -165,9 +178,39 @@ namespace LiveCaptionsTranslator.utils
                 {
                     lock (recognizerLock)
                     {
-                        var old = recognizer;
-                        recognizer = CreateRecognizer(currentModelId, currentLanguage);
-                        old?.Dispose();
+                        var (backend, targetGpu, _) = GpuAccelerator.ResolveEffectiveBackend(currentAccelMode, currentSelectedGpu, currentModelId);
+                        if (backend == "vulkan" && string.Equals(currentModelId, "WhisperTurbo", StringComparison.OrdinalIgnoreCase) &&
+                            VulkanWhisperRunner.IsGgmlModelDownloaded())
+                        {
+                            var oldV = vulkanRunner;
+                            var vr = new VulkanWhisperRunner();
+                            if (vr.Initialize(currentLanguage, targetGpu?.DxgiIndex ?? 0))
+                            {
+                                vulkanRunner = vr;
+                                oldV?.Dispose();
+                                activeComputeLabel = "Vulkan";
+                            }
+                            else
+                            {
+                                vr.Dispose();
+                            }
+                        }
+                        else
+                        {
+                            var old = recognizer;
+                            string prov = backend == "cuda" ? "cuda" : "cpu";
+                            try
+                            {
+                                recognizer = CreateRecognizer(currentModelId, currentLanguage, prov);
+                                activeComputeLabel = prov == "cuda" ? "CUDA" : "CPU";
+                            }
+                            catch
+                            {
+                                recognizer = CreateRecognizer(currentModelId, currentLanguage, "cpu");
+                                activeComputeLabel = "CPU";
+                            }
+                            old?.Dispose();
+                        }
                     }
                     StatusChanged?.Invoke($"本地听写语种已切换：{currentLanguage}");
                 }
@@ -205,13 +248,13 @@ namespace LiveCaptionsTranslator.utils
             string root = GetModelsRoot();
             string vadPath = Path.Combine(root, "silero_vad.onnx");
 
-            // 多人对话友好断句：0.28s 停顿即切（便于区分换人接话），最长 3.8s 强制切段不糊成一坨
+            // 精准平衡断句参数：0.36s 停顿防把完整长句拦腰斩断丢上下文，最长 5.2s 完整保留语境
             var vadCfg = new VadModelConfig();
             vadCfg.SileroVad.Model = vadPath;
-            vadCfg.SileroVad.Threshold = 0.42f;
-            vadCfg.SileroVad.MinSilenceDuration = 0.28f;
-            vadCfg.SileroVad.MinSpeechDuration = 0.18f;
-            vadCfg.SileroVad.MaxSpeechDuration = 3.8f;
+            vadCfg.SileroVad.Threshold = 0.40f;
+            vadCfg.SileroVad.MinSilenceDuration = 0.36f;
+            vadCfg.SileroVad.MinSpeechDuration = 0.20f;
+            vadCfg.SileroVad.MaxSpeechDuration = 5.2f;
             vadCfg.SileroVad.WindowSize = VadWindowSize;
             vadCfg.SampleRate = TargetSampleRate;
             vadCfg.NumThreads = 1;
@@ -246,11 +289,49 @@ namespace LiveCaptionsTranslator.utils
 
             lock (recognizerLock)
             {
-                recognizer = CreateRecognizer(modelId, language);
+                recognizer?.Dispose();
+                recognizer = null;
+                vulkanRunner?.Dispose();
+                vulkanRunner = null;
+
+                var (backend, targetGpu, _) = GpuAccelerator.ResolveEffectiveBackend(currentAccelMode, currentSelectedGpu, modelId);
+
+                // 1) 若命中全品牌 Vulkan GPU 后端（AMD / Intel / NVIDIA）且 GGML Turbo 权重就绪
+                if (backend == "vulkan" && string.Equals(modelId, "WhisperTurbo", StringComparison.OrdinalIgnoreCase) &&
+                    VulkanWhisperRunner.IsGgmlModelDownloaded())
+                {
+                    var vr = new VulkanWhisperRunner();
+                    if (vr.Initialize(language, targetGpu?.DxgiIndex ?? 0))
+                    {
+                        vulkanRunner = vr;
+                        activeComputeLabel = "Vulkan";
+                        return;
+                    }
+                    vr.Dispose();
+                }
+
+                // 2) NVIDIA CUDA 后端（覆盖 SenseVoice / Paraformer / FireRedASR2 / Whisper 全系）
+                if (backend == "cuda")
+                {
+                    try
+                    {
+                        recognizer = CreateRecognizer(modelId, language, provider: "cuda");
+                        activeComputeLabel = "CUDA";
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        LastError = $"CUDA 启动回退 CPU: {ex.Message}";
+                    }
+                }
+
+                // 3) CPU 极速稳定后端（AVX2 / AVX-512）
+                recognizer = CreateRecognizer(modelId, language, provider: "cpu");
+                activeComputeLabel = "CPU";
             }
         }
 
-        private static OfflineRecognizer CreateRecognizer(string modelId, string language)
+        private static OfflineRecognizer CreateRecognizer(string modelId, string language, string provider = "cpu")
         {
             string modelDir = AsrModelCatalog.GetModelDir(modelId);
             int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
@@ -258,12 +339,27 @@ namespace LiveCaptionsTranslator.utils
             var cfg = new OfflineRecognizerConfig();
             cfg.FeatConfig.SampleRate = TargetSampleRate;
             cfg.FeatConfig.FeatureDim = 80;
-            cfg.ModelConfig.NumThreads = threads;
-            cfg.ModelConfig.Provider = "cpu";
+            cfg.ModelConfig.NumThreads = provider == "cuda" ? 2 : threads;
+            cfg.ModelConfig.Provider = provider;
             cfg.ModelConfig.Debug = 0;
             cfg.DecodingMethod = "greedy_search";
 
-            if (string.Equals(modelId, "WhisperDistilEn", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(modelId, "ParaformerZh", StringComparison.OrdinalIgnoreCase))
+            {
+                string int8 = Path.Combine(modelDir, "model.int8.onnx");
+                string fp32 = Path.Combine(modelDir, "model.onnx");
+                cfg.ModelConfig.Paraformer.Model = File.Exists(int8) ? int8 : fp32;
+                cfg.ModelConfig.Tokens = Path.Combine(modelDir, "tokens.txt");
+            }
+            else if (string.Equals(modelId, "FireRedAsr2Ctc", StringComparison.OrdinalIgnoreCase))
+            {
+                string onnx = Directory.EnumerateFiles(modelDir, "*.onnx", SearchOption.TopDirectoryOnly)
+                    .OrderByDescending(f => new FileInfo(f).Length)
+                    .FirstOrDefault() ?? Path.Combine(modelDir, "model.int8.onnx");
+                cfg.ModelConfig.FireRedAsrCtc.Model = onnx;
+                cfg.ModelConfig.Tokens = Path.Combine(modelDir, "tokens.txt");
+            }
+            else if (string.Equals(modelId, "WhisperDistilEn", StringComparison.OrdinalIgnoreCase))
             {
                 cfg.ModelConfig.Whisper.Encoder = Path.Combine(modelDir, "distil-large-v3.5-encoder.int8.onnx");
                 cfg.ModelConfig.Whisper.Decoder = Path.Combine(modelDir, "distil-large-v3.5-decoder.int8.onnx");
@@ -438,7 +534,7 @@ namespace LiveCaptionsTranslator.utils
 
                     float[] resampled = srcRate == TargetSampleRate
                         ? mono
-                        : LinearResample(mono, srcRate, TargetSampleRate);
+                        : DownsampleWithAntiAlias(mono, srcRate, TargetSampleRate);
 
                     if (resampled.Length > 0)
                     {
@@ -474,6 +570,92 @@ namespace LiveCaptionsTranslator.utils
                 globalCapture = gc;
                 activeAudioLabel = "全部系统声音";
             }
+        }
+
+        /// <summary>
+        /// 4 阶级联巴特沃斯低通滤波器（7200Hz 截止）：
+        /// 48kHz/96kHz/192kHz 高采样声卡降采样到 16kHz 前必须滤除奈奎斯特以上高频，彻底消除频谱混叠杂波！
+        /// </summary>
+        private sealed class AntiAliasFilter
+        {
+            private readonly double b0, b1, b2, a1, a2;
+            private double z1a, z2a, z1b, z2b;
+
+            public AntiAliasFilter(int sampleRate, double cutoffHz = 7200.0)
+            {
+                double fc = Math.Clamp(cutoffHz, 1000.0, sampleRate * 0.44);
+                double k = Math.Tan(Math.PI * fc / sampleRate);
+                double q = 0.7071067811865476;
+                double norm = 1.0 / (1.0 + k / q + k * k);
+                b0 = k * k * norm;
+                b1 = 2.0 * b0;
+                b2 = b0;
+                a1 = 2.0 * (k * k - 1.0) * norm;
+                a2 = (1.0 - k / q + k * k) * norm;
+            }
+
+            public void ProcessInPlace(float[] data)
+            {
+                for (int i = 0; i < data.Length; i++)
+                {
+                    double x = data[i];
+                    // Stage 1
+                    double y1 = b0 * x + z1a;
+                    z1a = b1 * x - a1 * y1 + z2a;
+                    z2a = b2 * x - a2 * y1;
+                    // Stage 2 (4th-order steep roll-off)
+                    double y2 = b0 * y1 + z1b;
+                    z1b = b1 * y1 - a1 * y2 + z2b;
+                    z2b = b2 * y1 - a2 * y2;
+                    data[i] = (float)y2;
+                }
+            }
+        }
+
+        private float[] DownsampleWithAntiAlias(float[] input, int srcRate, int dstRate)
+        {
+            if (srcRate > dstRate)
+            {
+                if (antiAliasFilter == null || antiAliasFilterRate != srcRate)
+                {
+                    antiAliasFilter = new AntiAliasFilter(srcRate, dstRate * 0.45);
+                    antiAliasFilterRate = srcRate;
+                }
+                antiAliasFilter.ProcessInPlace(input);
+            }
+            return LinearResample(input, srcRate, dstRate);
+        }
+
+        /// <summary>
+        /// 喂给 ASR 编码器前的黄金预处理：整段统一能量归一化 + 前后各补 160ms 纯静音留白，显著降低句首吞字和句尾截断。
+        /// </summary>
+        private static float[] PreparePcmForAsr(float[] samples, int sampleRate)
+        {
+            if (samples.Length == 0) return samples;
+            int pad = Math.Max(1600, sampleRate * 16 / 100); // 160ms 静音边距
+
+            float peak = 0f;
+            double sqSum = 0;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float a = MathF.Abs(samples[i]);
+                if (a > peak) peak = a;
+                sqSum += samples[i] * samples[i];
+            }
+            float rms = (float)Math.Sqrt(sqSum / samples.Length);
+
+            float gain = 1.0f;
+            if (rms > 0.002f)
+            {
+                gain = Math.Clamp(0.11f / rms, 0.6f, 6.0f);
+                if (peak * gain > 0.90f)
+                    gain = 0.90f / peak;
+            }
+
+            float[] padded = new float[samples.Length + pad * 2];
+            for (int i = 0; i < samples.Length; i++)
+                padded[pad + i] = Math.Clamp(samples[i] * gain, -0.95f, 0.95f);
+            return padded;
         }
 
         private static float[] LinearResample(float[] input, int srcRate, int dstRate)
@@ -749,17 +931,27 @@ namespace LiveCaptionsTranslator.utils
                     speakerIndex = 0;
                 }
 
+                // 整段统一能量归一化 + 前后 160ms 静音 Padding（彻底防吞字头与截字尾）
+                float[] preparedPcm = PreparePcmForAsr(inputPcm, inputRate);
+
                 string rawText;
                 lock (recognizerLock)
                 {
-                    if (recognizer == null) return string.Empty;
-                    var sw = Stopwatch.StartNew();
-                    using var stream = recognizer.CreateStream();
-                    stream.AcceptWaveform(inputRate, inputPcm);
-                    recognizer.Decode(stream);
-                    rawText = stream.Result.Text ?? string.Empty;
-                    sw.Stop();
-                    elapsed = sw.ElapsedMilliseconds;
+                    if (vulkanRunner != null && vulkanRunner.IsReady && inputRate == TargetSampleRate)
+                    {
+                        rawText = vulkanRunner.Decode(preparedPcm, out elapsed);
+                    }
+                    else
+                    {
+                        if (recognizer == null) return string.Empty;
+                        var sw = Stopwatch.StartNew();
+                        using var stream = recognizer.CreateStream();
+                        stream.AcceptWaveform(inputRate, preparedPcm);
+                        recognizer.Decode(stream);
+                        rawText = stream.Result.Text ?? string.Empty;
+                        sw.Stop();
+                        elapsed = sw.ElapsedMilliseconds;
+                    }
                 }
 
                 LastInferMs = elapsed;
@@ -827,6 +1019,8 @@ namespace LiveCaptionsTranslator.utils
             {
                 try { recognizer?.Dispose(); } catch { }
                 recognizer = null;
+                try { vulkanRunner?.Dispose(); } catch { }
+                vulkanRunner = null;
             }
         }
 

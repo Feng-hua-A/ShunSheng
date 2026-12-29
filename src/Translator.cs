@@ -63,6 +63,11 @@ namespace LiveCaptionsTranslator
             caption = Caption.GetInstance();
             setting = Setting.Load();
 
+            // 必须在任何 SherpaOnnx 原生调用前注册 GPU DLL 解析（支持 NVIDIA CUDA 加速）
+            GpuAccelerator.PrepareNativeLibrariesAtStartup(
+                setting.MainWindow.AcceleratorMode,
+                setting.MainWindow.SelectedGpuName);
+
             localAsr.SegmentRecognized += OnLocalAsrSegmentRecognized;
             localAsr.StatusChanged += _ => AsrStateChanged?.Invoke();
 
@@ -75,10 +80,11 @@ namespace LiveCaptionsTranslator
             localAsr.EnableLivePartial = mw?.SimultaneousMode ?? true;
             string modelId = mw?.AsrEngine ?? "SenseVoice";
 
-            if (IsUsingLocalAsr && LocalAsrEngine.AreModelsAvailable(modelId, out _))
+            if (IsUsingLocalAsr && (LocalAsrEngine.AreModelsAvailable(modelId, out _) ||
+                (string.Equals(modelId, "WhisperTurbo", StringComparison.OrdinalIgnoreCase) && VulkanWhisperRunner.IsGgmlModelDownloaded() && GpuAccelerator.IsVulkanRuntimeInstalled())))
             {
                 localAsr.EnableSpeakerDiarization = mw!.EnableSpeakerDiarization;
-                bool ok = localAsr.Start(modelId, mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser);
+                bool ok = localAsr.Start(modelId, mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser, mw.AcceleratorMode, mw.SelectedGpuName);
                 if (ok)
                 {
                     AsrStateChanged?.Invoke();
@@ -91,7 +97,7 @@ namespace LiveCaptionsTranslator
             {
                 Setting!.MainWindow.AsrEngine = "SenseVoice";
                 localAsr.EnableSpeakerDiarization = mw!.EnableSpeakerDiarization;
-                if (localAsr.Start("SenseVoice", mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser))
+                if (localAsr.Start("SenseVoice", mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser, mw.AcceleratorMode, mw.SelectedGpuName))
                 {
                     AsrStateChanged?.Invoke();
                     return;
@@ -141,11 +147,11 @@ namespace LiveCaptionsTranslator
                 ClearContexts();
 
                 localAsr.EnableSpeakerDiarization = mw.EnableSpeakerDiarization;
-                bool started = localAsr.Start(target, mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser);
+                bool started = localAsr.Start(target, mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser, mw.AcceleratorMode, mw.SelectedGpuName);
                 AsrStateChanged?.Invoke();
                 var info = AsrModelCatalog.GetById(target);
                 message = started
-                    ? $"已切换为「{info.DisplayName}」"
+                    ? $"已切换为「{info.DisplayName}」({localAsr.ActiveComputeLabel})"
                     : $"启动失败：{localAsr.LastError}";
                 return started;
             }
@@ -206,6 +212,15 @@ namespace LiveCaptionsTranslator
                 Setting.MainWindow.AsrLanguage = norm;
             localAsr.SetLanguage(norm);
             ClearContexts();
+            AsrStateChanged?.Invoke();
+        }
+
+        public static void ReloadHardwareAcceleration()
+        {
+            if (!IsUsingLocalAsr || Setting == null) return;
+            var mw = Setting.MainWindow;
+            localAsr.EnableSpeakerDiarization = mw.EnableSpeakerDiarization;
+            localAsr.Start(mw.AsrEngine, mw.AsrLanguage, mw.AudioSourceProcess, mw.EnableDenoiser, mw.AcceleratorMode, mw.SelectedGpuName);
             AsrStateChanged?.Invoke();
         }
 

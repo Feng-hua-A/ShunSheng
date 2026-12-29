@@ -23,6 +23,7 @@
 		<Authors>ShunSheng Contributors</Authors>
 		<ApplicationIcon>src\ShunSheng.ico</ApplicationIcon>
 		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+		<SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
 		<Platforms>AnyCPU;ARM64</Platforms>
 	</PropertyGroup>
 
@@ -44,8 +45,9 @@
 		<PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.1" />
 		<PackageReference Include="NAudio" Version="2.2.1" />
 		<PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
+		<PackageReference Include="Whisper.net" Version="1.9.6" />
 		<PackageReference Include="System.Net.Http" Version="4.3.4" />
-		<PackageReference Include="System.Text.Json" Version="8.0.5" />
+		<PackageReference Include="System.Text.Json" Version="10.0.16" />
 		<PackageReference Include="WPF-UI" Version="4.0.1" />
 	</ItemGroup>
 

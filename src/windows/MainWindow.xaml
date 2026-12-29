@@ -255,15 +255,34 @@
                                 <Grid Grid.Row="0" Margin="0,0,0,10">
                                     <TextBlock
                                         x:Name="LiveMonitorStatus"
+                                        VerticalAlignment="Center"
                                         FontSize="12"
                                         FontWeight="Medium"
                                         Foreground="{DynamicResource AccentBrush}"
                                         Text="监听中 · 源语音：中文" />
-                                    <TextBlock
-                                        HorizontalAlignment="Right"
-                                        FontSize="11.5"
-                                        Foreground="{DynamicResource TextMutedBrush}"
-                                        Text="点击译文可复制" />
+                                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                                        <Border
+                                            x:Name="ConsoleUsageBadge"
+                                            Margin="0,0,10,0"
+                                            Padding="8,2"
+                                            Background="{DynamicResource BgBadgeBrush}"
+                                            CornerRadius="6"
+                                            Cursor="Hand"
+                                            MouseLeftButtonDown="ConsoleUsageBadge_Click"
+                                            ToolTip="今日 AI API 消耗与等效金额（点击查看详情与预算设置）">
+                                            <TextBlock
+                                                x:Name="ConsoleUsageText"
+                                                FontSize="11"
+                                                FontWeight="Medium"
+                                                Foreground="{DynamicResource TextBadgeBrush}"
+                                                Text="API 今日 0 · ¥0.00" />
+                                        </Border>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="11.5"
+                                            Foreground="{DynamicResource TextMutedBrush}"
+                                            Text="点击译文可复制" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <StackPanel
@@ -737,13 +756,90 @@
                             </Grid>
                         </Border>
 
+                        <!-- 卡片 -0.5：显卡硬件加速（自动区分核显 / 独显，支持 NVIDIA CUDA + AMD/Intel Vulkan） -->
+                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="显卡硬件加速（自动区分核显 / 独显）" />
+                                        <Border Margin="10,0,0,0" Padding="7,2" VerticalAlignment="Center" Background="{DynamicResource BgBadgeBrush}" CornerRadius="5">
+                                            <TextBlock x:Name="GpuActiveBackendBadge" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBadgeBrush}" Text="当前：CPU" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="GpuInstallStatusText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+                                        <RadioButton x:Name="AccelAutoBtn" Checked="AccelMode_Checked" Content="自动优选" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Auto" />
+                                        <RadioButton x:Name="AccelCudaBtn" Checked="AccelMode_Checked" Content="NVIDIA CUDA" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Cuda" />
+                                        <RadioButton x:Name="AccelVulkanBtn" Checked="AccelMode_Checked" Content="全卡 Vulkan" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Vulkan" />
+                                        <RadioButton x:Name="AccelCpuBtn" Checked="AccelMode_Checked" Content="纯 CPU" GroupName="GpuAccelMode" Margin="0" Style="{StaticResource PillRadioStyle}" Tag="Cpu" />
+                                    </StackPanel>
+
+                                    <ComboBox
+                                        x:Name="GpuDeviceCombo"
+                                        Grid.Column="2"
+                                        Height="32"
+                                        Padding="8,3"
+                                        VerticalContentAlignment="Center"
+                                        FontSize="12"
+                                        SelectionChanged="GpuDeviceCombo_SelectionChanged"
+                                        ToolTip="自动过滤虚拟显示器；核显与独显同时存在时默认优先独显" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="GpuDetectedSummaryText"
+                                        Grid.Column="0"
+                                        Margin="0,0,12,0"
+                                        VerticalAlignment="Center"
+                                        FontSize="11.5"
+                                        Foreground="{DynamicResource TextMutedBrush}"
+                                        Text="正在探测本机 DXGI 物理显卡..."
+                                        TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                                        <Button
+                                            x:Name="InstallCudaPackBtn"
+                                            Height="28"
+                                            Margin="0,0,6,0"
+                                            Padding="10,0"
+                                            Click="InstallCudaPackBtn_Click"
+                                            Content="安装 CUDA 加速包"
+                                            FontSize="11.5"
+                                            Style="{StaticResource ModernPrimaryBtnStyle}"
+                                            ToolTip="下载 NVIDIA CUDA 加速库（覆盖 SenseVoice / Paraformer / FireRedASR2 / Whisper 全系）" />
+                                        <Button
+                                            x:Name="InstallVulkanPackBtn"
+                                            Height="28"
+                                            Padding="10,0"
+                                            Click="InstallVulkanPackBtn_Click"
+                                            Content="安装全卡 Vulkan"
+                                            FontSize="11.5"
+                                            Style="{StaticResource ModernBtnStyle}"
+                                            ToolTip="下载 AMD / Intel / NVIDIA 通用 Vulkan GPU 运行时与 Whisper Turbo 加速模型" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
                         <!-- 卡片 0：多听写模型切换与优劣对比（按片源类型一键切/一键下载） -->
                         <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="听写模型库（按片源需求一键切换）" />
-                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="所有本地权重均保存在程序 models 目录，0 显存占用" />
+                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="权重保存在程序 models 目录，支持 CPU / CUDA / Vulkan 自动调度" />
                                     </StackPanel>
                                     <TextBlock x:Name="ModelDownloadStatusText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
                                 </Grid>
@@ -820,6 +916,74 @@
                                         <Button x:Name="ToggleKeyMaskBtn" Grid.Column="2" Height="34" VerticalAlignment="Bottom" Click="ToggleKeyMaskBtn_Click" Content="隐藏密钥" FontSize="12" Style="{StaticResource ModernBtnStyle}" />
                                     </Grid>
                                 </StackPanel>
+
+                                <!-- 类 CC Switch：AI API Token 消耗与等效金额仪表条 -->
+                                <Border
+                                    Margin="0,12,0,0"
+                                    Padding="12,10"
+                                    Background="{DynamicResource BgInputBrush}"
+                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="API 消耗与等效金额统计" />
+                                                <TextBlock x:Name="UsageModelPriceHint" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="按当前模型公开费率估算（含缓存命中折扣）" />
+                                            </StackPanel>
+                                            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                                                <TextBlock VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="日预警(¥)" />
+                                                <TextBox
+                                                    x:Name="DailyBudgetBox"
+                                                    Width="52"
+                                                    Height="24"
+                                                    Margin="5,0,8,0"
+                                                    Padding="6,1"
+                                                    FontSize="11.5"
+                                                    LostFocus="DailyBudgetBox_LostFocus"
+                                                    Style="{StaticResource ModernTextBoxStyle}"
+                                                    Text="5.0"
+                                                    ToolTip="今日等效金额超过此值时弹窗预警（填 0 关闭预警）" />
+                                                <Button Height="24" Margin="0,0,5,0" Padding="8,0" Click="ResetTodayUsageBtn_Click" Content="重置今日" FontSize="11" Style="{StaticResource ModernBtnStyle}" />
+                                                <Button Height="24" Padding="8,0" Click="ResetAllUsageBtn_Click" Content="清空" FontSize="11" Style="{StaticResource ModernDangerBtnStyle}" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0" Padding="10,7" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
+                                                <StackPanel>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="本次会话" />
+                                                    <TextBlock x:Name="UsageSessionCostText" Margin="0,2,0,0" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Text="¥0.00" />
+                                                    <TextBlock x:Name="UsageSessionDetailText" Margin="0,1,0,0" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Text="0 tokens · 0 次" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <Border Grid.Column="2" Padding="10,7" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
+                                                <StackPanel>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="今日消耗" />
+                                                    <TextBlock x:Name="UsageTodayCostText" Margin="0,2,0,0" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Text="¥0.00" />
+                                                    <TextBlock x:Name="UsageTodayDetailText" Margin="0,1,0,0" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Text="0 tokens · 缓存 0%" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <Border Grid.Column="4" Padding="10,7" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
+                                                <StackPanel>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="历史累计" />
+                                                    <TextBlock x:Name="UsageTotalCostText" Margin="0,2,0,0" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Text="¥0.00" />
+                                                    <TextBlock x:Name="UsageTotalDetailText" Margin="0,1,0,0" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Text="0 tokens · 0 次" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 

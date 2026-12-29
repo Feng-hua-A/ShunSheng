@@ -9,14 +9,17 @@ publish/
 # User secrets, runtime config & local databases (NEVER commit API keys!)
 setting.json
 setting.json.bak
+usage_stats.json
 translation_history.db
 translation_history.db-wal
 translation_history.db-shm
 crash.log
 
-# Large local ONNX weights & executables
+# Large local ONNX weights, GPU runtimes & executables
 models/
+runtimes/
 *.onnx
+*.bin
 *.exe
 *.pdb
 

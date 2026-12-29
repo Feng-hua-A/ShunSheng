@@ -76,6 +76,7 @@ namespace LiveCaptionsTranslator
         private bool isInitializing = true;
         private bool isApiKeyMasked = false;
         private bool isDownloadingModel = false;
+        private bool isDownloadingGpuPack = false;
         private bool isGeneratingPreset = false;
         private bool? previewCanvasLightOverride = null; // null=跟随主题, true=亮底, false=暗底
         private string rawApiKeyCache = string.Empty;
@@ -113,12 +114,16 @@ namespace LiveCaptionsTranslator
                 Translator.Caption.PropertyChanged += Caption_PropertyChanged;
                 Translator.TranslationLogged += OnTranslationLogged;
                 Translator.AsrStateChanged += RefreshHeaderAndConsoleButtons;
+                ApiUsageTracker.UsageChanged += OnApiUsageChanged;
+                ApiUsageTracker.BudgetExceeded += OnApiBudgetExceeded;
 
                 if (Translator.Setting.MainWindow.AutoOpenOverlay && OverlayWindow == null)
                     OpenOverlayWindow();
 
                 InitTrayIcon();
                 ApplyUiLanguageVisuals();
+                RefreshGpuAccelerationPanel();
+                RefreshApiUsageDisplay(ApiUsageTracker.GetSnapshot());
                 RefreshLiveMonitor();
                 StartOrStopPulseAnimation();
 
@@ -133,6 +138,8 @@ namespace LiveCaptionsTranslator
                 Translator.Caption.PropertyChanged -= Caption_PropertyChanged;
                 Translator.TranslationLogged -= OnTranslationLogged;
                 Translator.AsrStateChanged -= RefreshHeaderAndConsoleButtons;
+                ApiUsageTracker.UsageChanged -= OnApiUsageChanged;
+                ApiUsageTracker.BudgetExceeded -= OnApiBudgetExceeded;
                 trayIcon?.Dispose();
                 trayIcon = null;
                 try { trayMenuWindow?.Close(); } catch { }
@@ -384,6 +391,8 @@ namespace LiveCaptionsTranslator
             RefreshAudioAppList(keepCurrentSelection: true);
             RebuildPresetButtons(Translator.Setting.Prompt);
             BuildModelLibraryCards();
+            RefreshGpuAccelerationPanel();
+            RefreshApiUsageDisplay(ApiUsageTracker.GetSnapshot());
             RefreshHeaderAndConsoleButtons();
             RefreshHistoryRecordingBar();
             UpdatePreviewBox();
@@ -579,6 +588,7 @@ namespace LiveCaptionsTranslator
             AutoOpenOverlayToggle.IsChecked = s.MainWindow.AutoOpenOverlay;
             CloseToTrayBtn.IsChecked = s.MainWindow.MinimizeToTrayOnClose;
             CloseExitBtn.IsChecked = !s.MainWindow.MinimizeToTrayOnClose;
+            SyncGpuControlsFromSetting();
 
             EngineApiCombo.ItemsSource = s.Configs.Keys.ToList();
             EngineApiCombo.SelectedItem = s.ApiName;
@@ -900,16 +910,20 @@ namespace LiveCaptionsTranslator
                 string activeModelId = Translator.Setting.MainWindow.AsrEngine ?? "SenseVoice";
                 string shortModel = activeModelId switch
                 {
+                    "ParaformerZh" => "Paraformer",
+                    "FireRedAsr2Ctc" => "FireRed2",
                     "WhisperDistilEn" => "Whisper英语",
                     "WhisperTurbo" => "Whisper旗舰",
                     "LiveCaptions" => "微软字幕",
                     _ => "SenseVoice"
                 };
 
+                string computeTag = Translator.LocalAsr.ActiveComputeLabel;
+                string gpuSuffix = computeTag != "CPU" ? $"·{computeTag}" : "";
                 HeaderEngineBadge.Text = Translator.IsUsingLocalAsr
                     ? (Translator.LocalAsr.LastInferMs > 0
-                        ? $"{shortModel} {Translator.LocalAsr.LastInferMs}ms"
-                        : shortModel)
+                        ? $"{shortModel}{gpuSuffix} {Translator.LocalAsr.LastInferMs}ms"
+                        : $"{shortModel}{gpuSuffix}")
                     : "微软字幕";
 
                 if (Translator.IsUsingLocalAsr)
@@ -2033,6 +2047,285 @@ namespace LiveCaptionsTranslator
                     SnackbarType.Info, 3);
             }
         }
+
+        #region 显卡硬件加速（自动区分核显/独显）与 API 用量统计
+
+        private sealed record GpuComboOption(string ValueName, string Label)
+        {
+            public override string ToString() => Label;
+        }
+
+        private void SyncGpuControlsFromSetting()
+        {
+            if (AccelAutoBtn == null) return;
+            string m = (Translator.Setting.MainWindow.AcceleratorMode ?? "Auto").ToLowerInvariant();
+            AccelAutoBtn.IsChecked = m == "auto";
+            AccelCudaBtn.IsChecked = m == "cuda";
+            AccelVulkanBtn.IsChecked = m == "vulkan";
+            AccelCpuBtn.IsChecked = m == "cpu";
+            RefreshGpuAccelerationPanel();
+        }
+
+        private void RefreshGpuAccelerationPanel()
+        {
+            if (GpuDeviceCombo == null || GpuDetectedSummaryText == null) return;
+            bool prevInit = isInitializing;
+            isInitializing = true;
+            try
+            {
+                var gpus = GpuAccelerator.DetectGpus();
+                string savedName = Translator.Setting.MainWindow.SelectedGpuName ?? "Auto";
+                string accelMode = Translator.Setting.MainWindow.AcceleratorMode ?? "Auto";
+                string modelId = Translator.Setting.MainWindow.AsrEngine ?? "SenseVoice";
+
+                var options = new List<GpuComboOption>();
+                var autoBest = gpus.FirstOrDefault();
+                string autoDesc = autoBest != null
+                    ? I18n.T($"自动优先独显 → {autoBest.Name} [{autoBest.KindTag}]", $"Auto Prefer dGPU → {autoBest.Name} [{autoBest.KindTag}]")
+                    : I18n.T("自动（未检测到物理显卡，使用 CPU）", "Auto (No physical GPU, using CPU)");
+                options.Add(new GpuComboOption("Auto", autoDesc));
+                foreach (var g in gpus)
+                    options.Add(new GpuComboOption(g.Name, g.DisplayText));
+
+                GpuDeviceCombo.ItemsSource = options;
+                var sel = options.FirstOrDefault(o => string.Equals(o.ValueName, savedName, StringComparison.OrdinalIgnoreCase)) ?? options[0];
+                GpuDeviceCombo.SelectedItem = sel;
+
+                var (_, targetGpu, reason) = GpuAccelerator.ResolveEffectiveBackend(accelMode, savedName, modelId);
+                string activeLabel = Translator.LocalAsr.ActiveComputeLabel;
+                GpuActiveBackendBadge.Text = I18n.T($"当前：{activeLabel}", $"Active: {activeLabel}");
+
+                if (gpus.Count > 0)
+                {
+                    string listText = string.Join(" | ", gpus.Select(g => g.DisplayText));
+                    GpuDetectedSummaryText.Text = I18n.T(
+                        $"已识别 {gpus.Count} 张物理显卡（已剔除虚拟屏）：{listText} · 状态：{reason}",
+                        $"Detected {gpus.Count} physical GPU(s): {listText} · Status: {reason}");
+                }
+                else
+                {
+                    GpuDetectedSummaryText.Text = I18n.T("未检测到物理独立/集成显卡，使用 CPU AVX2/AVX-512 加速", "No physical GPU detected; running on CPU.");
+                }
+
+                bool hasNvidia = gpus.Any(g => g.Vendor == GpuVendor.Nvidia);
+                bool cudaInstalled = GpuAccelerator.IsCudaRuntimeInstalled();
+                bool vulkanInstalled = GpuAccelerator.IsVulkanRuntimeInstalled();
+
+                InstallCudaPackBtn.Visibility = hasNvidia ? Visibility.Visible : Visibility.Collapsed;
+                InstallCudaPackBtn.Content = cudaInstalled
+                    ? (GpuAccelerator.IsCudaDllActiveInCurrentProcess
+                        ? I18n.T("CUDA 已启用", "CUDA Active")
+                        : I18n.T("CUDA 已安装(重启生效)", "CUDA Installed (Restart)"))
+                    : I18n.T($"安装 CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)}.x", $"Install CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)}.x");
+                InstallCudaPackBtn.IsEnabled = !cudaInstalled && !isDownloadingGpuPack;
+
+                InstallVulkanPackBtn.Content = vulkanInstalled
+                    ? (VulkanWhisperRunner.IsGgmlModelDownloaded()
+                        ? I18n.T("Vulkan 已就绪", "Vulkan Ready")
+                        : I18n.T("补下 Vulkan 模型", "Get Vulkan Model"))
+                    : I18n.T("安装全卡 Vulkan", "Install Vulkan GPU");
+                InstallVulkanPackBtn.IsEnabled = !(vulkanInstalled && VulkanWhisperRunner.IsGgmlModelDownloaded()) && !isDownloadingGpuPack;
+            }
+            finally
+            {
+                isInitializing = prevInit;
+            }
+        }
+
+        private void AccelMode_Checked(object sender, RoutedEventArgs e)
+        {
+            if (isInitializing) return;
+            if (sender is RadioButton rb && rb.Tag is string mode)
+            {
+                Translator.Setting.MainWindow.AcceleratorMode = mode;
+                Translator.ReloadHardwareAcceleration();
+                RefreshGpuAccelerationPanel();
+                RefreshHeaderAndConsoleButtons();
+
+                if (mode == "Cuda" && !GpuAccelerator.IsCudaRuntimeInstalled())
+                    ShowToast(I18n.T("请点击右侧「安装 CUDA」下载 NVIDIA 加速包，装完重启软件即全模型跑满 GPU", "Click 'Install CUDA' on the right to download NVIDIA acceleration pack"), SnackbarType.Info, 4);
+                else if (mode == "Cuda" && !GpuAccelerator.IsCudaDllActiveInCurrentProcess)
+                    ShowToast(I18n.T("CUDA 加速包已就绪，重启软件后立即切换至 NVIDIA GPU 运行", "CUDA pack ready — restart app to activate NVIDIA GPU"), SnackbarType.Success, 4);
+                else if (mode == "Vulkan" && !GpuAccelerator.IsVulkanRuntimeInstalled())
+                    ShowToast(I18n.T("请点击右侧「安装全卡 Vulkan」（支持 AMD / Intel / NVIDIA）并切换 Whisper 旗舰模型", "Click 'Install Vulkan GPU' for AMD/Intel/NVIDIA acceleration"), SnackbarType.Info, 4);
+                else
+                    ShowToast(I18n.T($"硬件加速已切换为「{rb.Content}」({Translator.LocalAsr.ActiveComputeLabel})", $"Accelerator switched to {mode} ({Translator.LocalAsr.ActiveComputeLabel})"), SnackbarType.Success, 3);
+            }
+        }
+
+        private void GpuDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (isInitializing) return;
+            if (GpuDeviceCombo.SelectedItem is GpuComboOption opt)
+            {
+                Translator.Setting.MainWindow.SelectedGpuName = opt.ValueName;
+                Translator.ReloadHardwareAcceleration();
+                RefreshGpuAccelerationPanel();
+                RefreshHeaderAndConsoleButtons();
+                ShowToast(I18n.T($"目标显卡已设为：{opt.Label}", $"Target GPU set to: {opt.Label}"), SnackbarType.Info, 3);
+            }
+        }
+
+        private async void InstallCudaPackBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (isDownloadingGpuPack) return;
+            isDownloadingGpuPack = true;
+            InstallCudaPackBtn.IsEnabled = false;
+            InstallVulkanPackBtn.IsEnabled = false;
+            try
+            {
+                await GpuAccelerator.DownloadAndInstallCudaRuntimeAsync((msg, pct) =>
+                {
+                    Dispatcher.BeginInvoke(new Action(() => GpuInstallStatusText.Text = msg));
+                });
+                Translator.Setting.MainWindow.AcceleratorMode = "Cuda";
+                SyncGpuControlsFromSetting();
+                ShowToast(I18n.T("NVIDIA CUDA 加速包安装完成！请关闭并重新打开软件以加载 GPU 运行库", "NVIDIA CUDA pack installed! Restart ShunSheng to enable GPU"), SnackbarType.Success, 5);
+            }
+            catch (Exception ex)
+            {
+                GpuInstallStatusText.Text = I18n.T("下载失败", "Download failed");
+                ShowToast(I18n.T($"CUDA 加速包安装失败：{ex.Message}", $"CUDA install failed: {ex.Message}"), SnackbarType.Error, 5);
+            }
+            finally
+            {
+                isDownloadingGpuPack = false;
+                RefreshGpuAccelerationPanel();
+            }
+        }
+
+        private async void InstallVulkanPackBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (isDownloadingGpuPack) return;
+            isDownloadingGpuPack = true;
+            InstallCudaPackBtn.IsEnabled = false;
+            InstallVulkanPackBtn.IsEnabled = false;
+            try
+            {
+                if (!GpuAccelerator.IsVulkanRuntimeInstalled())
+                {
+                    await GpuAccelerator.DownloadAndInstallVulkanRuntimeAsync((msg, pct) =>
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => GpuInstallStatusText.Text = msg));
+                    });
+                }
+                if (!VulkanWhisperRunner.IsGgmlModelDownloaded())
+                {
+                    await AsrModelCatalog.DownloadVulkanGgmlTurboAsync((msg, pct) =>
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => GpuInstallStatusText.Text = msg));
+                    });
+                }
+                Translator.Setting.MainWindow.AcceleratorMode = "Vulkan";
+                Translator.Setting.MainWindow.AsrEngine = "WhisperTurbo";
+                Translator.ReloadHardwareAcceleration();
+                SyncGpuControlsFromSetting();
+                BuildModelLibraryCards();
+                RefreshHeaderAndConsoleButtons();
+                ShowToast(I18n.T("全品牌 Vulkan GPU 加速已就绪并切换至 Whisper 旗舰！", "Vulkan GPU acceleration is live with Whisper Large-v3-Turbo!"), SnackbarType.Success, 4);
+            }
+            catch (Exception ex)
+            {
+                GpuInstallStatusText.Text = I18n.T("下载失败", "Download failed");
+                ShowToast(I18n.T($"Vulkan 加速安装失败：{ex.Message}", $"Vulkan install failed: {ex.Message}"), SnackbarType.Error, 5);
+            }
+            finally
+            {
+                isDownloadingGpuPack = false;
+                RefreshGpuAccelerationPanel();
+            }
+        }
+
+        private void OnApiUsageChanged(UsageSnapshot snap)
+        {
+            Dispatcher.BeginInvoke(new Action(() => RefreshApiUsageDisplay(snap)));
+        }
+
+        private void OnApiBudgetExceeded(double todayCost, double budget)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ShowToast(I18n.T(
+                    $"API 消耗提醒：今日等效金额已达 {ApiUsageTracker.FormatCny(todayCost)}（超过预警线 ¥{budget:0.##}）",
+                    $"API Budget Alert: Today's equivalent cost reached {ApiUsageTracker.FormatCny(todayCost)} (limit ¥{budget:0.##})"),
+                    SnackbarType.Warning, 6);
+            }));
+        }
+
+        private void RefreshApiUsageDisplay(UsageSnapshot snap)
+        {
+            if (ConsoleUsageText == null || UsageTodayCostText == null) return;
+
+            long todayTotal = snap.TodayPromptTokens + snap.TodayCompletionTokens;
+            int cachePct = snap.TodayPromptTokens > 0
+                ? (int)Math.Round(snap.TodayCacheHitTokens * 100.0 / snap.TodayPromptTokens)
+                : 0;
+
+            ConsoleUsageText.Text = I18n.T(
+                $"API 今日 {ApiUsageTracker.FormatTokens(todayTotal)} · {ApiUsageTracker.FormatCny(snap.TodayCostCny)}",
+                $"API Today {ApiUsageTracker.FormatTokens(todayTotal)} · {ApiUsageTracker.FormatCny(snap.TodayCostCny)}");
+
+            bool overBudget = snap.DailyBudgetCny > 0 && snap.TodayCostCny >= snap.DailyBudgetCny;
+            ConsoleUsageBadge.Background = (Brush)FindResource(overBudget ? "BgWarnBtnBrush" : "BgBadgeBrush");
+            ConsoleUsageText.Foreground = (Brush)FindResource(overBudget ? "TextWarnBrush" : "TextBadgeBrush");
+            ConsoleUsageBadge.ToolTip = I18n.T(
+                $"模型：{snap.LastModelName}\n本次：{ApiUsageTracker.FormatTokens(snap.SessionTokens)} tokens ({ApiUsageTracker.FormatCny(snap.SessionCostCny)})\n今日：{ApiUsageTracker.FormatTokens(todayTotal)} tokens (缓存命中 {cachePct}%) ≈ {ApiUsageTracker.FormatCny(snap.TodayCostCny)} ({ApiUsageTracker.FormatUsdFromCny(snap.TodayCostCny)})\n累计：{ApiUsageTracker.FormatTokens(snap.TotalTokens)} tokens ≈ {ApiUsageTracker.FormatCny(snap.TotalCostCny)}\n点击前往「引擎设置」调整预警线",
+                $"Model: {snap.LastModelName}\nSession: {ApiUsageTracker.FormatTokens(snap.SessionTokens)} ({ApiUsageTracker.FormatCny(snap.SessionCostCny)})\nToday: {ApiUsageTracker.FormatTokens(todayTotal)} (Cache {cachePct}%) ≈ {ApiUsageTracker.FormatCny(snap.TodayCostCny)} ({ApiUsageTracker.FormatUsdFromCny(snap.TodayCostCny)})\nAll-time: {ApiUsageTracker.FormatTokens(snap.TotalTokens)} ≈ {ApiUsageTracker.FormatCny(snap.TotalCostCny)}");
+
+            UsageSessionCostText.Text = $"{ApiUsageTracker.FormatCny(snap.SessionCostCny)} ({ApiUsageTracker.FormatUsdFromCny(snap.SessionCostCny)})";
+            UsageSessionDetailText.Text = I18n.T(
+                $"{ApiUsageTracker.FormatTokens(snap.SessionTokens)} tokens · {snap.SessionRequests} 次",
+                $"{ApiUsageTracker.FormatTokens(snap.SessionTokens)} tokens · {snap.SessionRequests} calls");
+
+            UsageTodayCostText.Text = $"{ApiUsageTracker.FormatCny(snap.TodayCostCny)} ({ApiUsageTracker.FormatUsdFromCny(snap.TodayCostCny)})";
+            UsageTodayCostText.Foreground = (Brush)FindResource(overBudget ? "TextWarnBrush" : "TextPrimaryBrush");
+            UsageTodayDetailText.Text = I18n.T(
+                $"{ApiUsageTracker.FormatTokens(todayTotal)} tokens · 缓存 {cachePct}%",
+                $"{ApiUsageTracker.FormatTokens(todayTotal)} tokens · cache {cachePct}%");
+
+            UsageTotalCostText.Text = $"{ApiUsageTracker.FormatCny(snap.TotalCostCny)} ({ApiUsageTracker.FormatUsdFromCny(snap.TotalCostCny)})";
+            UsageTotalDetailText.Text = I18n.T(
+                $"{ApiUsageTracker.FormatTokens(snap.TotalTokens)} tokens · {snap.TotalRequests} 次",
+                $"{ApiUsageTracker.FormatTokens(snap.TotalTokens)} tokens · {snap.TotalRequests} calls");
+
+            if (DailyBudgetBox != null && !DailyBudgetBox.IsKeyboardFocused)
+                DailyBudgetBox.Text = snap.DailyBudgetCny.ToString("0.##");
+        }
+
+        private void ConsoleUsageBadge_Click(object sender, MouseButtonEventArgs e)
+        {
+            SwitchToTab("engine");
+        }
+
+        private void DailyBudgetBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (double.TryParse(DailyBudgetBox.Text.Trim(), out double val) && val >= 0)
+            {
+                ApiUsageTracker.SetDailyBudgetCny(val);
+                ShowToast(val > 0
+                    ? I18n.T($"已设置今日 API 消耗预警线为 ¥{val:0.##}", $"Daily API alert set to ¥{val:0.##}")
+                    : I18n.T("已关闭每日 API 消耗预警", "Daily API budget alert disabled"),
+                    SnackbarType.Info, 2);
+            }
+            else
+            {
+                DailyBudgetBox.Text = ApiUsageTracker.GetSnapshot().DailyBudgetCny.ToString("0.##");
+            }
+        }
+
+        private void ResetTodayUsageBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ApiUsageTracker.ResetToday();
+            ShowToast(I18n.T("已重置今日 API 用量统计", "Today's API usage reset"), SnackbarType.Info, 2);
+        }
+
+        private void ResetAllUsageBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ApiUsageTracker.ResetAll();
+            ShowToast(I18n.T("已清空全部 API 消耗统计", "All API usage stats cleared"), SnackbarType.Info, 2);
+        }
+
+        #endregion
 
         private void NumContextSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
