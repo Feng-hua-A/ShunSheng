@@ -31,6 +31,53 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <!-- 全局现代双主题圆角 ToolTip，悬停 200ms 立即浮现详细说明 -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource BgToastBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MaxWidth" Value="380" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="14" Opacity="0.35" ShadowDepth="4" Color="#000000" />
+                            </Border.Effect>
+                            <TextBlock
+                                Foreground="{TemplateBinding Foreground}"
+                                LineHeight="18"
+                                Text="{TemplateBinding Content}"
+                                TextWrapping="Wrap" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 轻量圆圈问号提示徽标（鼠标放上去即看详细说明，不占页面文字空间） -->
+        <Style x:Key="HelpHintBadgeStyle" TargetType="Border">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Cursor" Value="Help" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="180" />
+            <Setter Property="ToolTipService.ShowDuration" Value="18000" />
+        </Style>
+
         <Storyboard x:Key="PulseRingStoryboard" RepeatBehavior="Forever">
             <DoubleAnimation Storyboard.TargetName="StatusPulseScale" Storyboard.TargetProperty="ScaleX" From="1" To="2.4" Duration="0:0:1.9">
                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
@@ -293,17 +340,14 @@
                                     VerticalAlignment="Center">
                                     <TextBlock
                                         HorizontalAlignment="Center"
-                                        FontSize="16"
+                                        FontSize="15.5"
                                         FontWeight="SemiBold"
                                         Foreground="{DynamicResource TextPrimaryBrush}"
-                                        Text="正在监听系统音频 · 播放视频即可自动出中文字幕" />
+                                        Text="正在监听音频 · 播放即自动出字幕" />
                                     <TextBlock
                                         x:Name="ConsoleEmptySub"
-                                        Margin="0,5,0,0"
-                                        HorizontalAlignment="Center"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                        Text="看外语视频前，直接在下方点一下对应的源语音语种即可切换" />
+                                        Visibility="Collapsed"
+                                        Text="" />
                                 </StackPanel>
 
                                 <StackPanel
@@ -387,15 +431,20 @@
                                         <Button Grid.Column="1" Height="32" Margin="5,0,8,0" Padding="8,0" Click="RefreshAudioApps_Click" Content="刷新" FontSize="11.5" Style="{StaticResource ModernBtnStyle}" ToolTip="刷新当前正在播放音频的应用列表" />
                                         <CheckBox x:Name="DenoiserToggle" Grid.Column="2" VerticalAlignment="Center" Checked="DenoiserToggle_Changed" Content="降噪" FontSize="11.5" Style="{StaticResource ModernToggleStyle}" ToolTip="GTCRN 神经网络实时人声降噪，剥离 BGM 与底噪" Unchecked="DenoiserToggle_Changed" />
                                     </Grid>
-                                    <TextBlock x:Name="AsrHintText" Margin="0,6,0,0" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="当前模型：SenseVoice-Small · LocalAgreement 前缀锁定已启用" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="AsrHintText" Visibility="Collapsed" />
                                 </StackPanel>
                             </Border>
 
                             <!-- 卡 2：悬浮字幕窗主控 -->
                             <Border Grid.Row="0" Grid.Column="2" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Margin="0,0,0,10" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. 悬浮字幕窗控制" />
-                                    <Grid Margin="0,0,0,8">
+                                    <StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+                                        <TextBlock VerticalAlignment="Center" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="2. 悬浮字幕窗控制" />
+                                        <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="锁定穿透后鼠标直接点穿字幕不挡视频进度条；随时回这里点击即可解锁。">
+                                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                        </Border>
+                                    </StackPanel>
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="8" />
@@ -403,15 +452,10 @@
                                             <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Button x:Name="ConsoleOverlayBtn" Grid.Column="0" Padding="8,8" Click="ConsoleOverlayBtn_Click" Content="悬浮窗：已开" FontSize="12.5" Style="{StaticResource ModernPrimaryBtnStyle}" />
-                                        <Button x:Name="ConsoleLockBtn" Grid.Column="2" Padding="8,8" Click="ConsoleLockBtn_Click" Content="穿透：未锁定" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
-                                        <Button x:Name="ConsolePauseBtn" Grid.Column="4" Padding="12,8" Click="ConsolePauseBtn_Click" Content="暂停" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" />
+                                        <Button x:Name="ConsoleOverlayBtn" Grid.Column="0" Padding="8,8" Click="ConsoleOverlayBtn_Click" Content="悬浮窗：已开" FontSize="12.5" Style="{StaticResource ModernPrimaryBtnStyle}" ToolTip="显示或隐藏桌面悬浮字幕条" />
+                                        <Button x:Name="ConsoleLockBtn" Grid.Column="2" Padding="8,8" Click="ConsoleLockBtn_Click" Content="穿透：未锁定" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" ToolTip="锁定穿透后鼠标直接点穿字幕不挡进度条，再点一次解锁" />
+                                        <Button x:Name="ConsolePauseBtn" Grid.Column="4" Padding="12,8" Click="ConsolePauseBtn_Click" Content="暂停" FontSize="12.5" Style="{StaticResource ModernBtnStyle}" ToolTip="暂停或继续实时语音识别与翻译" />
                                     </Grid>
-                                    <TextBlock
-                                        FontSize="11.5"
-                                        Foreground="{DynamicResource TextMutedBrush}"
-                                        Text="锁定穿透后鼠标直接点穿字幕不挡进度条；随时回来点这里即可解锁"
-                                        TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
@@ -477,8 +521,8 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <WrapPanel x:Name="PresetButtonsWrap" Margin="0,0,0,6" />
-                                    <TextBlock x:Name="PresetDescText" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="自然口语意译，点击右上角「+ AI 生成风格」可随时扩充新预设" TextWrapping="Wrap" />
+                                    <WrapPanel x:Name="PresetButtonsWrap" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="PresetDescText" Visibility="Collapsed" />
                                 </StackPanel>
                             </Border>
 
@@ -492,8 +536,8 @@
                                         <RadioButton x:Name="ModeOrigOnlyBtn" Checked="OnlyMode_Checked" Content="仅看原文" GroupName="OverlayMode" Style="{StaticResource PillRadioStyle}" Tag="2" />
                                     </WrapPanel>
                                     <StackPanel Margin="0,0,0,9" Orientation="Horizontal">
-                                        <CheckBox x:Name="ConsoleStableToggle" Margin="0,0,18,0" Checked="ConsoleStableToggle_Changed" Content="同传快出（边说边翻）" Style="{StaticResource ModernToggleStyle}" Unchecked="ConsoleStableToggle_Changed" />
-                                        <CheckBox x:Name="ConsoleShowOrigToggle" Checked="ConsoleShowOrigToggle_Changed" Content="主窗显示原文" Style="{StaticResource ModernToggleStyle}" Unchecked="ConsoleShowOrigToggle_Changed" />
+                                        <CheckBox x:Name="ConsoleStableToggle" Margin="0,0,18,0" Checked="ConsoleStableToggle_Changed" Content="同传快出" Style="{StaticResource ModernToggleStyle}" ToolTip="开启后边说边译并锁定已稳前缀，大幅降低长句等待延迟" Unchecked="ConsoleStableToggle_Changed" />
+                                        <CheckBox x:Name="ConsoleShowOrigToggle" Checked="ConsoleShowOrigToggle_Changed" Content="主窗显示原文" Style="{StaticResource ModernToggleStyle}" ToolTip="在控制台监控卡片中同时显示识别出的原语言文本" Unchecked="ConsoleShowOrigToggle_Changed" />
                                     </StackPanel>
                                     <Grid>
                                         <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
@@ -560,7 +604,8 @@
                                     VerticalAlignment="Top"
                                     FontSize="11"
                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                    Text="实时字幕预览（下方调整立即同步到桌面悬浮窗）" />
+                                    Text="实时预览"
+                                    ToolTip="下方所有字号、描边、配色和特效调整都会实时同步到桌面悬浮窗" />
                                 <Button
                                     x:Name="PreviewCanvasToggleBtn"
                                     Height="22"
@@ -663,16 +708,16 @@
                                     <TextBlock Margin="0,0,0,12" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="背景与行为" />
 
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字幕栏宽度（也可直接拖悬浮窗左右边）" />
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="字幕栏宽度" ToolTip="也可直接拖拽桌面悬浮窗左右边缘调整宽度" />
                                         <TextBlock x:Name="WidthValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="860 px" />
                                     </Grid>
-                                    <Slider x:Name="WidthSlider" Margin="0,0,0,10" Maximum="1600" Minimum="420" SmallChange="20" Style="{StaticResource ModernSliderStyle}" TickFrequency="20" ValueChanged="AppearanceSlider_ValueChanged" />
+                                    <Slider x:Name="WidthSlider" Margin="0,0,0,10" Maximum="1600" Minimum="420" SmallChange="20" Style="{StaticResource ModernSliderStyle}" TickFrequency="20" ToolTip="拖动调节悬浮字幕条最大宽度（也可直接拖悬浮窗左右边）" ValueChanged="AppearanceSlider_ValueChanged" />
 
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="背景不透明度（0% 为纯透明）" />
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="背景不透明度" ToolTip="拉到 0% 即为纯透明无底框，仅保留带描边的字幕文字" />
                                         <TextBlock x:Name="OpacityValText" HorizontalAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="60%" />
                                     </Grid>
-                                    <Slider x:Name="OpacitySlider" Margin="0,0,0,10" Maximum="250" Minimum="0" Style="{StaticResource ModernSliderStyle}" ValueChanged="AppearanceSlider_ValueChanged" />
+                                    <Slider x:Name="OpacitySlider" Margin="0,0,0,10" Maximum="250" Minimum="0" Style="{StaticResource ModernSliderStyle}" ToolTip="0% 为纯透明底，数值越大背景遮罩越深" ValueChanged="AppearanceSlider_ValueChanged" />
 
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
@@ -738,26 +783,28 @@
                     </ScrollViewer.RenderTransform>
                     <StackPanel Margin="18,16,18,22">
 
-                        <!-- 卡片 -1：窗口关闭行为与后台托盘驻留 -->
-                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                        <!-- 卡片 -1：窗口关闭行为与后台托盘驻留（精简单行，详情进悬停提示） -->
+                        <Border Margin="0,0,0,12" Padding="14,11" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
-                                    <TextBlock FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="窗口关闭与后台驻留" />
-                                    <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="关闭主窗口时默认收起到右下角系统托盘，悬浮字幕与听写继续后台运行；也可切换为直接退出程序" TextWrapping="Wrap" />
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+                                    <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="关闭主窗口时" />
+                                    <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="选择「后台驻留」时，点右上角关闭按钮会收起到右下角系统托盘，悬浮字幕与听写继续后台运行；选择「直接退出」则彻底关闭程序。">
+                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                    </Border>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-                                    <RadioButton x:Name="CloseToTrayBtn" Checked="CloseAction_Checked" Content="后台驻留（托盘）" GroupName="CloseBehavior" Style="{StaticResource PillRadioStyle}" Tag="tray" />
-                                    <RadioButton x:Name="CloseExitBtn" Checked="CloseAction_Checked" Content="直接退出程序" GroupName="CloseBehavior" Margin="0" Style="{StaticResource PillRadioStyle}" Tag="exit" />
+                                    <RadioButton x:Name="CloseToTrayBtn" Checked="CloseAction_Checked" Content="后台驻留（托盘）" GroupName="CloseBehavior" Style="{StaticResource PillRadioStyle}" Tag="tray" ToolTip="收起到托盘继续在后台出字幕" />
+                                    <RadioButton x:Name="CloseExitBtn" Checked="CloseAction_Checked" Content="直接退出" GroupName="CloseBehavior" Margin="0" Style="{StaticResource PillRadioStyle}" Tag="exit" ToolTip="关闭窗口时直接彻底退出软件" />
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- 卡片 -0.5：显卡硬件加速（自动区分核显 / 独显，支持 NVIDIA CUDA + AMD/Intel Vulkan） -->
-                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                        <!-- 卡片 -0.5：显卡硬件加速（自动区分核显 / 独显） -->
+                        <Border Margin="0,0,0,12" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
@@ -765,9 +812,12 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                        <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="显卡硬件加速（自动区分核显 / 独显）" />
-                                        <Border Margin="10,0,0,0" Padding="7,2" VerticalAlignment="Center" Background="{DynamicResource BgBadgeBrush}" CornerRadius="5">
+                                        <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="显卡硬件加速" />
+                                        <Border Margin="8,0,0,0" Padding="7,2" VerticalAlignment="Center" Background="{DynamicResource BgBadgeBrush}" CornerRadius="5">
                                             <TextBlock x:Name="GpuActiveBackendBadge" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBadgeBrush}" Text="当前：CPU" />
+                                        </Border>
+                                        <Border x:Name="GpuHelpBadge" Style="{StaticResource HelpHintBadgeStyle}" ToolTip="自动剔除虚拟显示器并优先锁定独立显卡（避免误跑核显）。加速插件仅保存在软件目录 runtimes/ 下，不修改系统驱动。">
+                                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
                                         </Border>
                                     </StackPanel>
                                     <TextBlock x:Name="GpuInstallStatusText" Grid.Column="1" Margin="10,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
@@ -776,15 +826,15 @@
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="10" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
-                                        <RadioButton x:Name="AccelAutoBtn" Checked="AccelMode_Checked" Content="自动优选" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Auto" />
-                                        <RadioButton x:Name="AccelCudaBtn" Checked="AccelMode_Checked" Content="NVIDIA CUDA" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Cuda" />
-                                        <RadioButton x:Name="AccelVulkanBtn" Checked="AccelMode_Checked" Content="全卡 Vulkan" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Vulkan" />
-                                        <RadioButton x:Name="AccelCpuBtn" Checked="AccelMode_Checked" Content="纯 CPU" GroupName="GpuAccelMode" Margin="0" Style="{StaticResource PillRadioStyle}" Tag="Cpu" />
+                                        <RadioButton x:Name="AccelAutoBtn" Checked="AccelMode_Checked" Content="自动优选" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Auto" ToolTip="独显存在时自动优选 NVIDIA CUDA 或全卡 Vulkan，仅核显时走 CPU" />
+                                        <RadioButton x:Name="AccelCudaBtn" Checked="AccelMode_Checked" Content="NVIDIA CUDA" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Cuda" ToolTip="N 卡专属加速，覆盖全部本地听写模型（延迟 8~35ms）" />
+                                        <RadioButton x:Name="AccelVulkanBtn" Checked="AccelMode_Checked" Content="全卡 Vulkan" GroupName="GpuAccelMode" Style="{StaticResource PillRadioStyle}" Tag="Vulkan" ToolTip="AMD / Intel / NVIDIA 全品牌 GPU 加速（搭配 Whisper 旗舰）" />
+                                        <RadioButton x:Name="AccelCpuBtn" Checked="AccelMode_Checked" Content="纯 CPU" GroupName="GpuAccelMode" Margin="0" Style="{StaticResource PillRadioStyle}" Tag="Cpu" ToolTip="零显存占用，不与游戏抢显存" />
                                     </StackPanel>
 
                                     <ComboBox
@@ -795,7 +845,7 @@
                                         VerticalContentAlignment="Center"
                                         FontSize="12"
                                         SelectionChanged="GpuDeviceCombo_SelectionChanged"
-                                        ToolTip="自动过滤虚拟显示器；核显与独显同时存在时默认优先独显" />
+                                        ToolTip="自动过滤虚拟显示器；核显与独显并存时默认优先独显" />
                                 </Grid>
 
                                 <Grid>
@@ -810,8 +860,8 @@
                                         VerticalAlignment="Center"
                                         FontSize="11.5"
                                         Foreground="{DynamicResource TextMutedBrush}"
-                                        Text="正在探测本机 DXGI 物理显卡..."
-                                        TextWrapping="Wrap" />
+                                        Text="正在探测物理显卡..."
+                                        TextTrimming="CharacterEllipsis" />
                                     <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
                                         <Button
                                             x:Name="InstallCudaPackBtn"
@@ -819,26 +869,26 @@
                                             Margin="0,0,6,0"
                                             Padding="10,0"
                                             Click="InstallCudaPackBtn_Click"
-                                            Content="安装 CUDA 加速包"
+                                            Content="下载 CUDA 加速插件"
                                             FontSize="11.5"
                                             Style="{StaticResource ModernPrimaryBtnStyle}"
-                                            ToolTip="下载 NVIDIA CUDA 加速库（覆盖 SenseVoice / Paraformer / FireRedASR2 / Whisper 全系）" />
+                                            ToolTip="下载本软件专用的 NVIDIA CUDA 绿色加速插件（约 467 MB，仅存于程序目录 runtimes/cuda，不修改系统显卡驱动），覆盖全部本地模型" />
                                         <Button
                                             x:Name="InstallVulkanPackBtn"
                                             Height="28"
                                             Padding="10,0"
                                             Click="InstallVulkanPackBtn_Click"
-                                            Content="安装全卡 Vulkan"
+                                            Content="下载全卡 Vulkan 插件"
                                             FontSize="11.5"
                                             Style="{StaticResource ModernBtnStyle}"
-                                            ToolTip="下载 AMD / Intel / NVIDIA 通用 Vulkan GPU 运行时与 Whisper Turbo 加速模型" />
+                                            ToolTip="下载 AMD / Intel / NVIDIA 通用的 Vulkan GPU 推理插件与 Whisper 权重（仅存于程序目录，不修改系统驱动）" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <!-- 卡片 0：多听写模型切换与优劣对比（按片源类型一键切/一键下载） -->
-                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                        <!-- 卡片 0：多听写模型切换（精简单行卡片，悬停卡片即看适用场景与延迟优劣） -->
+                        <Border Margin="0,0,0,12" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
@@ -846,8 +896,11 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                        <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="听写模型库（按片源需求一键切换）" />
-                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="权重保存在程序 models 目录，支持 CPU / CUDA / Vulkan 自动调度" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="听写模型库" />
+                                        <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="鼠标悬停在任意模型条目上可查看适用场景、CPU/GPU 耗时及优缺点对比。所有权重保存在程序目录 models/ 下。">
+                                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                        </Border>
+                                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="悬停条目看详情" />
                                     </StackPanel>
                                     <TextBlock x:Name="ModelDownloadStatusText" Grid.Column="1" Margin="10,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
                                 </Grid>
@@ -855,12 +908,14 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
+                        <Border Margin="0,0,0,12" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
-                                <Grid Margin="0,0,0,12">
+                                <Grid Margin="0,0,0,10">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="翻译接口与密钥" />
-                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="DeepSeek 走 OpenAI 兼容协议，修改后自动保存" />
+                                        <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="翻译接口与密钥" />
+                                        <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="DeepSeek、中转站与本地大模型均走 OpenAI 兼容协议，修改后自动保存。">
+                                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                        </Border>
                                     </StackPanel>
                                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                                         <Button x:Name="LegacyApiConfigBtn" Height="30" Margin="0,0,8,0" Padding="10,0" Click="LegacyApiConfigBtn_Click" Content="其他引擎配置" FontSize="12" Style="{StaticResource ModernBtnStyle}" Visibility="Collapsed" />
@@ -889,7 +944,7 @@
 
                                     <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
                                         <Border x:Name="ApiTestResultBox" Height="34" Padding="10,0" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
-                                            <TextBlock x:Name="ApiTestResultText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="点击右上角「测试连接」验证当前 API 延迟与译文" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="ApiTestResultText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="点击「测试连接」验证接口" TextTrimming="CharacterEllipsis" />
                                         </Border>
                                     </StackPanel>
                                 </Grid>
@@ -902,11 +957,11 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="API 地址 (Endpoint)" />
+                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="API 地址" />
                                             <TextBox x:Name="ApiUrlBox" Height="34" Style="{StaticResource ModernTextBoxStyle}" TextChanged="OpenAiField_Changed" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
-                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="模型名称 (Model)" />
+                                            <TextBlock Margin="0,0,0,5" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="模型名称" />
                                             <TextBox x:Name="ModelNameBox" Height="34" Style="{StaticResource ModernTextBoxStyle}" TextChanged="OpenAiField_Changed" />
                                         </StackPanel>
                                     </Grid>
@@ -936,8 +991,11 @@
                                     <StackPanel>
                                         <Grid Margin="0,0,0,8">
                                             <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="API 消耗与等效金额统计" />
-                                                <TextBlock x:Name="UsageModelPriceHint" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="按当前模型公开费率估算（含缓存命中折扣）" />
+                                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="API 消耗统计" />
+                                                <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="实时读取 API 返回的精确 Token 数，按当前模型官方费率估算等效金额（含 DeepSeek 缓存命中折扣），仅存在本地 usage_stats.json。">
+                                                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                                </Border>
+                                                <TextBlock x:Name="UsageModelPriceHint" Visibility="Collapsed" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
                                                 <TextBlock VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="日预警(¥)" />
@@ -1021,10 +1079,12 @@
                                     <CheckBox x:Name="LatencyShowToggle" Grid.Column="4" VerticalAlignment="Center" Checked="EngineMisc_Changed" Content="显示翻译耗时" Style="{StaticResource ModernToggleStyle}" Unchecked="EngineMisc_Changed" />
                                 </Grid>
 
-                                <Grid Margin="0,0,0,6">
-                                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="AI 帮写与自定义提示词库（不用手打，输入类型让 API 自动生成）" />
-                                    <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="生成后自动存入控制台预设" />
-                                </Grid>
+                                <StackPanel Margin="0,0,0,6" Orientation="Horizontal">
+                                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="AI 生成译风预设" />
+                                    <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="不用手写提示词：输入片源类型或口吻（如“硬核科技评测”、“FPS直播黑话”），由 API 自动生成并保存到控制台预设。">
+                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                    </Border>
+                                </StackPanel>
 
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
@@ -1049,7 +1109,7 @@
                                         Height="32"
                                         Padding="12,0"
                                         Click="EngineAiGenBtn_Click"
-                                        Content="AI 生成新风格"
+                                        Content="AI 生成"
                                         FontSize="12"
                                         Style="{StaticResource ModernPrimaryBtnStyle}" />
                                     <Button
@@ -1067,17 +1127,21 @@
                                 <!-- 已保存的自建预设管理条（点击应用，点 × 删除） -->
                                 <WrapPanel x:Name="EngineCustomPresetsWrap" Margin="0,0,0,8" Visibility="Collapsed" />
 
-                                <Grid Margin="0,0,0,6">
-                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="系统翻译提示词 (Prompt，{0} 自动替换为目标语言)" />
-                                    <TextBlock HorizontalAlignment="Right" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="修改后自动生效" />
-                                </Grid>
-                                <TextBox x:Name="PromptEditorBox" Height="88" Padding="10,8" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="PromptEditorBox_TextChanged" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                                <StackPanel Margin="0,0,0,6" Orientation="Horizontal">
+                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="系统提示词" />
+                                    <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="支持 {0} 占位符（自动替换为目标语言），修改后立即自动生效。">
+                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBox x:Name="PromptEditorBox" Height="82" Padding="10,8" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="PromptEditorBox_TextChanged" TextWrapping="Wrap" ToolTip="{}{0} 会自动替换为目标语言，修改后实时生效" VerticalScrollBarVisibility="Auto" />
 
-                                <Grid Margin="0,12,0,6">
-                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="固定术语 / 人名译名表（每行一条：原文=译文，例如 Tifa=蒂法）" />
-                                    <TextBlock HorizontalAlignment="Right" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Text="自动注入翻译提示词，固定译名永不翻歪" />
-                                </Grid>
-                                <TextBox x:Name="GlossaryEditorBox" Height="64" Padding="10,7" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="GlossaryEditorBox_TextChanged" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                                <StackPanel Margin="0,10,0,6" Orientation="Horizontal">
+                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="误识别纠错与术语表" />
+                                    <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="每行一条：误识别词或原词=正确词（例如 大巴=大坝、Tifa=蒂法）。本地中文直出时毫秒级自动纠偏，外语翻译时同步锁死固定译名；AI 生成新风格会自动附带该场景易错词表。">
+                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBox x:Name="GlossaryEditorBox" Height="60" Padding="10,7" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="GlossaryEditorBox_TextChanged" TextWrapping="Wrap" ToolTip="每行一条：原文=译文（如 Tifa=蒂法）" VerticalScrollBarVisibility="Auto" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -1118,7 +1182,10 @@
                                     VerticalAlignment="Center"
                                     FontSize="12.5"
                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                    Text="历史记录已暂停（默认不写盘；会议/同传需归档时点击右侧开始）" />
+                                    Text="记录已暂停" />
+                                <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="隐私保护：默认不将字幕写入硬盘。会议或同传需要归档留底时，点击右侧「开始记录」，支持导出 TXT / CSV。">
+                                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                </Border>
                             </StackPanel>
                             <Button
                                 x:Name="HistoryRecToggleBtn"

@@ -781,9 +781,19 @@ namespace LiveCaptionsTranslator
             Translator.Setting.Prompt = cp.Prompt;
             isInitializing = true;
             PromptEditorBox.Text = cp.Prompt;
+            if (!string.IsNullOrWhiteSpace(cp.Glossary))
+            {
+                Translator.Setting.MainWindow.Glossary = cp.Glossary;
+                GlossaryEditorBox.Text = cp.Glossary;
+            }
             isInitializing = false;
             RebuildPresetButtons(cp.Prompt);
-            ShowToast($"已切换至自建译风「{cp.Name}」", SnackbarType.Success, 2);
+            int gCnt = string.IsNullOrWhiteSpace(cp.Glossary)
+                ? 0
+                : cp.Glossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
+            ShowToast(gCnt > 0
+                ? $"已切换「{cp.Name}」（联动 {gCnt} 条防误识别固定词）"
+                : $"已切换至自建译风「{cp.Name}」", SnackbarType.Success, 3);
         }
 
         private void DeleteCustomPreset(string id)
@@ -1152,11 +1162,14 @@ namespace LiveCaptionsTranslator
 
                 var card = new Border
                 {
-                    Margin = new Thickness(0, 0, 0, 8),
-                    Padding = new Thickness(12, 10, 12, 10),
-                    CornerRadius = new CornerRadius(10),
-                    BorderThickness = new Thickness(1)
+                    Margin = new Thickness(0, 0, 0, 6),
+                    Padding = new Thickness(12, 8, 12, 8),
+                    CornerRadius = new CornerRadius(9),
+                    BorderThickness = new Thickness(1),
+                    ToolTip = $"适用：{info.BestFor}\n优势：{info.Pros}\n局限：{info.Cons}"
                 };
+                ToolTipService.SetInitialShowDelay(card, 180);
+                ToolTipService.SetShowDuration(card, 20000);
                 card.SetResourceReference(Border.BackgroundProperty, isActive ? "BgCardHoverBrush" : "BgInputBrush");
                 card.SetResourceReference(Border.BorderBrushProperty, isActive ? "AccentBrush" : "BorderSubtleBrush");
 
@@ -1164,34 +1177,24 @@ namespace LiveCaptionsTranslator
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var left = new StackPanel();
-                var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 var titleTb = new TextBlock { Text = info.DisplayName, FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
                 titleTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
                 titleRow.Children.Add(titleTb);
 
-                var badge = new Border { Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(6, 1, 6, 1), CornerRadius = new CornerRadius(4) };
+                var badge = new Border { Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4) };
                 badge.SetResourceReference(Border.BackgroundProperty, "BgBadgeBrush");
                 var badgeTxt = new TextBlock { Text = $"{info.TagBadge} · {info.SizeDesc}", FontSize = 10.5, FontWeight = FontWeights.Medium };
                 badgeTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextBadgeBrush");
                 badge.Child = badgeTxt;
                 titleRow.Children.Add(badge);
-                left.Children.Add(titleRow);
 
-                var bestTb = new TextBlock { Text = $"适用：{info.BestFor}", FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
-                bestTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-                left.Children.Add(bestTb);
-
-                var proConTb = new TextBlock { Text = $"优：{info.Pros}  |  劣：{info.Cons}", Margin = new Thickness(0, 2, 0, 0), FontSize = 11, TextWrapping = TextWrapping.Wrap };
-                proConTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-                left.Children.Add(proConTb);
-
-                Grid.SetColumn(left, 0);
-                grid.Children.Add(left);
+                Grid.SetColumn(titleRow, 0);
+                grid.Children.Add(titleRow);
 
                 var btn = new Button
                 {
-                    Height = 30,
+                    Height = 28,
                     Margin = new Thickness(12, 0, 0, 0),
                     Padding = new Thickness(12, 0, 12, 0),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -1449,7 +1452,8 @@ namespace LiveCaptionsTranslator
             {
                 Name = rawName,
                 Description = $"用户保存的自定义译风（{rawName}）",
-                Prompt = curPrompt
+                Prompt = curPrompt,
+                Glossary = (GlossaryEditorBox.Text ?? string.Empty).Trim()
             };
             Translator.Setting.MainWindow.CustomPresets.Add(preset);
             Translator.Setting.MainWindow.NotifyCustomPresetsChanged();
@@ -1482,13 +1486,15 @@ namespace LiveCaptionsTranslator
                     return;
                 }
 
-                // 若同名自建预设已存在则更新，否则新增
+                // 若同名自建预设已存在则更新，否则新增（同时保存专属高频易误识别固定纠错词表）
                 var list = Translator.Setting.MainWindow.CustomPresets;
                 var existing = list.FirstOrDefault(x => string.Equals(x.Name, result.Name, StringComparison.OrdinalIgnoreCase));
                 if (existing != null)
                 {
                     existing.Description = result.Description;
                     existing.Prompt = result.Prompt;
+                    if (!string.IsNullOrWhiteSpace(result.Glossary))
+                        existing.Glossary = result.Glossary;
                 }
                 else
                 {
@@ -1496,15 +1502,23 @@ namespace LiveCaptionsTranslator
                     {
                         Name = result.Name,
                         Description = result.Description,
-                        Prompt = result.Prompt
+                        Prompt = result.Prompt,
+                        Glossary = result.Glossary
                     });
                 }
                 Translator.Setting.MainWindow.NotifyCustomPresetsChanged();
 
-                // 立即应用新提示词并同步编辑框与胶囊列表
+                // 立即应用新提示词与配套的防误识别固定词表
                 Translator.Setting.Prompt = result.Prompt;
                 isInitializing = true;
                 PromptEditorBox.Text = result.Prompt;
+                int glossaryCount = 0;
+                if (!string.IsNullOrWhiteSpace(result.Glossary))
+                {
+                    Translator.Setting.MainWindow.Glossary = result.Glossary;
+                    GlossaryEditorBox.Text = result.Glossary;
+                    glossaryCount = result.Glossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
+                }
                 isInitializing = false;
 
                 ideaBox.Text = string.Empty;
@@ -1515,7 +1529,9 @@ namespace LiveCaptionsTranslator
                 }
 
                 RebuildPresetButtons(result.Prompt);
-                ShowToast($"AI 已生成并启用新译风「{result.Name}」", SnackbarType.Success, 4);
+                ShowToast(glossaryCount > 0
+                    ? $"AI 已生成「{result.Name}」并自动写入 {glossaryCount} 条防误识别固定词"
+                    : $"AI 已生成并启用新译风「{result.Name}」", SnackbarType.Success, 4);
             }
             finally
             {
@@ -2153,14 +2169,20 @@ namespace LiveCaptionsTranslator
 
                 if (gpus.Count > 0)
                 {
-                    string listText = string.Join(" | ", gpus.Select(g => g.DisplayText));
+                    var topGpu = gpus[0];
+                    string listText = string.Join("\n", gpus.Select((g, i) => $"{i + 1}. {g.DisplayText}"));
+                    string fullTip = I18n.T(
+                        $"已识别 {gpus.Count} 张物理显卡（已自动剔除虚拟显示器）：\n{listText}\n\n当前状态：{reason}\n加速插件仅解压到软件目录 runtimes/ 下，不修改系统驱动。",
+                        $"Detected {gpus.Count} physical GPU(s) (virtual displays filtered):\n{listText}\n\nStatus: {reason}");
                     GpuDetectedSummaryText.Text = I18n.T(
-                        $"已识别 {gpus.Count} 张物理显卡（已剔除虚拟屏）：{listText} · 状态：{reason}",
-                        $"Detected {gpus.Count} physical GPU(s): {listText} · Status: {reason}");
+                        $"{topGpu.Name} [{topGpu.KindTag}] · 共 {gpus.Count} 张物理卡",
+                        $"{topGpu.Name} [{topGpu.KindTag}] · {gpus.Count} GPU(s)");
+                    GpuDetectedSummaryText.ToolTip = fullTip;
+                    if (GpuHelpBadge != null) GpuHelpBadge.ToolTip = fullTip;
                 }
                 else
                 {
-                    GpuDetectedSummaryText.Text = I18n.T("未检测到物理独立/集成显卡，使用 CPU AVX2/AVX-512 加速", "No physical GPU detected; running on CPU.");
+                    GpuDetectedSummaryText.Text = I18n.T("未检测到物理显卡 · CPU 模式", "No physical GPU · CPU mode");
                 }
 
                 bool hasNvidia = gpus.Any(g => g.Vendor == GpuVendor.Nvidia);
@@ -2170,16 +2192,16 @@ namespace LiveCaptionsTranslator
                 InstallCudaPackBtn.Visibility = hasNvidia ? Visibility.Visible : Visibility.Collapsed;
                 InstallCudaPackBtn.Content = cudaInstalled
                     ? (GpuAccelerator.IsCudaDllActiveInCurrentProcess
-                        ? I18n.T("CUDA 插件已启用", "CUDA Active")
-                        : I18n.T("CUDA 插件已就绪(重启生效)", "CUDA Ready (Restart)"))
-                    : I18n.T($"下载 CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)} 加速插件", $"Get CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)} Plugin");
+                        ? I18n.T("CUDA 已启用", "CUDA Active")
+                        : I18n.T("CUDA 已就绪(重启生效)", "CUDA Ready (Restart)"))
+                    : I18n.T($"CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)} 加速插件", $"CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)} Plugin");
                 InstallCudaPackBtn.IsEnabled = !cudaInstalled && !isDownloadingGpuPack;
 
                 InstallVulkanPackBtn.Content = vulkanInstalled
                     ? (VulkanWhisperRunner.IsGgmlModelDownloaded()
-                        ? I18n.T("Vulkan 插件已就绪", "Vulkan Ready")
+                        ? I18n.T("Vulkan 已就绪", "Vulkan Ready")
                         : I18n.T("补下 Vulkan 模型", "Get Vulkan Model"))
-                    : I18n.T("下载全卡 Vulkan 插件", "Get Vulkan Plugin");
+                    : I18n.T("全卡 Vulkan 插件", "Vulkan Plugin");
                 InstallVulkanPackBtn.IsEnabled = !(vulkanInstalled && VulkanWhisperRunner.IsGgmlModelDownloaded()) && !isDownloadingGpuPack;
             }
             finally
@@ -2487,8 +2509,8 @@ namespace LiveCaptionsTranslator
             HistoryRecToggleBtn.Style = (Style)FindResource(rec ? "ModernWarnBtnStyle" : "ModernPrimaryBtnStyle");
             HistoryRecDot.Fill = (Brush)FindResource(rec ? "SuccessBrush" : "TextMutedBrush");
             HistoryRecStatusText.Text = rec
-                ? I18n.T("正在记录中 · 每次翻译将自动归档，随时可导出 TXT / CSV", "Recording ON · All subtitles are archived and ready to export")
-                : I18n.T("历史记录已暂停（默认不写盘；会议/同传需归档时点击右侧开始）", "Recording Paused (zero disk writes by default; click Start when needed)");
+                ? I18n.T("正在记录", "Recording ON")
+                : I18n.T("记录已暂停", "Recording Paused");
             if (HistoryExportTxtBtn != null)
                 HistoryExportTxtBtn.Content = I18n.T("导出 TXT", "Export TXT");
         }

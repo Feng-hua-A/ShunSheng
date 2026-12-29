@@ -50,6 +50,78 @@ namespace LiveCaptionsTranslator.apis
         };
         private static int openai_fallback_index = 0;
 
+        private static string cachedGlossarySource = string.Empty;
+        private static List<(string Wrong, string Correct, bool IsAsciiWord)> cachedGlossaryRules = new();
+        private static readonly object glossaryCacheLock = new();
+
+        /// <summary>
+        /// 本地毫秒级 ASR 高频易误识别词 & 固定术语即时纠偏：
+        /// 无论是纯中文直播直出（0 API 费用）还是外语翻译前处理，都会自动把「谐音错字/常见误识别」替换成正确固定词。
+        /// </summary>
+        public static string ApplyLocalGlossaryCorrection(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return text;
+            string rawGlossary = Translator.Setting?.MainWindow?.Glossary ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(rawGlossary)) return text;
+
+            List<(string Wrong, string Correct, bool IsAsciiWord)> rules;
+            lock (glossaryCacheLock)
+            {
+                if (!string.Equals(cachedGlossarySource, rawGlossary, StringComparison.Ordinal))
+                {
+                    var parsed = new List<(string Wrong, string Correct, bool IsAsciiWord)>();
+                    foreach (string rawLine in rawGlossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string line = rawLine.Trim();
+                        if (string.IsNullOrEmpty(line) || line.StartsWith("#")) continue;
+                        int sep = line.IndexOf('=');
+                        if (sep <= 0) sep = line.IndexOf('→');
+                        if (sep <= 0) sep = line.IndexOf('：');
+                        if (sep <= 0) sep = line.IndexOf(':');
+                        if (sep > 0 && sep < line.Length - 1)
+                        {
+                            string k = line[..sep].Trim();
+                            string v = line[(sep + 1)..].Trim();
+                            if (string.IsNullOrEmpty(k) || string.IsNullOrEmpty(v)) continue;
+                            if (string.Equals(k, v, StringComparison.OrdinalIgnoreCase)) continue;
+                            bool asciiWord = k.All(ch => ch < 128 && (char.IsLetterOrDigit(ch) || ch == '-' || ch == ' '));
+                            parsed.Add((k, v, asciiWord));
+                        }
+                    }
+                    // 长词优先匹配，避免短词把长词截断破坏
+                    parsed.Sort((a, b) => b.Wrong.Length.CompareTo(a.Wrong.Length));
+                    cachedGlossaryRules = parsed;
+                    cachedGlossarySource = rawGlossary;
+                }
+                rules = cachedGlossaryRules;
+            }
+
+            if (rules.Count == 0) return text;
+
+            string result = text;
+            foreach (var (wrong, correct, isAsciiWord) in rules)
+            {
+                if (isAsciiWord)
+                {
+                    // 纯英文词仅在词边界替换，避免误伤单词内部子串
+                    if (result.Contains(wrong, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result = System.Text.RegularExpressions.Regex.Replace(
+                            result,
+                            $@"(?<![A-Za-z0-9]){System.Text.RegularExpressions.Regex.Escape(wrong)}(?![A-Za-z0-9])",
+                            correct,
+                            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    }
+                }
+                else
+                {
+                    if (result.Contains(wrong, StringComparison.Ordinal))
+                        result = result.Replace(wrong, correct, StringComparison.Ordinal);
+                }
+            }
+            return result;
+        }
+
         public static string BuildEffectiveSystemPrompt(string targetLanguage, string? lockedPrefix = null)
         {
             string basePrompt = string.Format(Prompt, targetLanguage);
@@ -181,7 +253,7 @@ namespace LiveCaptionsTranslator.apis
                 return $"[错误] 翻译失败：HTTP {(int)response.StatusCode} ({response.StatusCode})";
         }
 
-        public record GeneratedPromptPreset(string Name, string Description, string Prompt);
+        public record GeneratedPromptPreset(string Name, string Description, string Prompt, string Glossary);
 
         /// <summary>
         /// 调用当前已接入的 LLM API（DeepSeek / OpenAI / OpenRouter / Ollama），
@@ -222,18 +294,23 @@ namespace LiveCaptionsTranslator.apis
                 return (false, "当前未配置可用的大模型 API，请先在「引擎设置」填写接口与 API Key", null);
 
             string metaSystem =
-                "你是实时同声字幕翻译系统的提示词设计师。根据用户给出的视频/片源/口吻需求，设计一条高质量的实时字幕翻译系统提示词。\n" +
+                "你是实时同声语音识别与字幕翻译系统的提示词与词库设计师。根据用户给出的游戏/影片/直播/领域需求，同时设计：\n" +
+                "1) 高质量的实时字幕翻译系统提示词；\n" +
+                "2) 该场景下语音识别(ASR)最容易听错的高频固定词纠错表（谐音误识别字、角色/干员名、地图点位、武器/技能名、行业黑话或专有名词固定译名）。\n" +
                 "必须严格只返回一个合法 JSON 对象，禁止输出任何 Markdown 代码块或多余文字，字段如下：\n" +
                 "{\n" +
                 "  \"name\": \"2到6个中文字符的场景短名称，简洁直观\",\n" +
                 "  \"description\": \"12到28字的一句话说明，概括适用片源与翻译语气\",\n" +
-                "  \"prompt\": \"70到150字的完整系统提示词。必须包含 {0} 作为目标语言占位符，明确指示：将🔤内的台词结合上下文自然意译为贴合该场景语气、术语与节奏的{0}口语字幕，保留自然断句标点，不做审查删减，只输出一行译文，不要解释，去掉所有🔤。\"\n" +
+                "  \"prompt\": \"70到150字的完整系统提示词。必须包含 {0} 作为目标语言占位符，明确指示：将🔤内的台词结合上下文自然意译为贴合该场景语气、术语与节奏的{0}口语字幕，保留自然断句标点，不做审查删减，只输出一行译文，不要解释，去掉所有🔤。\",\n" +
+                "  \"glossary\": [\n" +
+                "    \"常见语音误识别谐音或外语原词=正确固定词（给足12到20条该领域最真实高频的易错词与固定译名，禁止写废话或左右相同的词）\"\n" +
+                "  ]\n" +
                 "}";
 
             var messages = new List<BaseLLMConfig.Message>
             {
                 new BaseLLMConfig.Message { role = "system", content = metaSystem },
-                new BaseLLMConfig.Message { role = "user", content = $"请为以下场景生成实时字幕翻译提示词：{idea}" }
+                new BaseLLMConfig.Message { role = "user", content = $"请为以下场景生成实时字幕提示词及高频易误识别固定纠错词表：{idea}" }
             };
 
             try
@@ -254,8 +331,9 @@ namespace LiveCaptionsTranslator.apis
                     {
                         model = modelName,
                         messages,
-                        temperature = 0.6,
-                        max_tokens = 420,
+                        temperature = 0.5,
+                        max_tokens = 1500,
+                        response_format = new { type = "json_object" },
                         stream = false
                     });
                 }
@@ -320,10 +398,32 @@ namespace LiveCaptionsTranslator.apis
                 string name = idea.Length <= 6 ? idea : idea[..6];
                 string desc = $"AI 为「{idea}」定制的实时字幕译风";
                 string promptText = string.Empty;
+                var glossaryLines = new List<string>();
+                void AddGlossaryItem(string? rawItem)
+                {
+                    if (string.IsNullOrWhiteSpace(rawItem)) return;
+                    string s = rawItem.Trim().TrimStart('-', '*', '•', ' ');
+                    int sep = s.IndexOf('=');
+                    if (sep <= 0) sep = s.IndexOf('→');
+                    if (sep <= 0) sep = s.IndexOf('：');
+                    if (sep <= 0) sep = s.IndexOf(':');
+                    if (sep > 0 && sep < s.Length - 1)
+                    {
+                        string k = s[..sep].Trim();
+                        string v = s[(sep + 1)..].Trim();
+                        if (!string.IsNullOrEmpty(k) && !string.IsNullOrEmpty(v) &&
+                            !string.Equals(k, v, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string norm = $"{k}={v}";
+                            if (!glossaryLines.Contains(norm, StringComparer.OrdinalIgnoreCase))
+                                glossaryLines.Add(norm);
+                        }
+                    }
+                }
 
                 try
                 {
-                    using var pdoc = JsonDocument.Parse(jsonSlice);
+                    using var pdoc = JsonDocument.Parse(jsonSlice, new JsonDocumentOptions { AllowTrailingCommas = true });
                     var r = pdoc.RootElement;
                     if (r.TryGetProperty("name", out var nEl) && !string.IsNullOrWhiteSpace(nEl.GetString()))
                         name = nEl.GetString()!.Trim();
@@ -331,11 +431,36 @@ namespace LiveCaptionsTranslator.apis
                         desc = dEl.GetString()!.Trim();
                     if (r.TryGetProperty("prompt", out var pEl) && !string.IsNullOrWhiteSpace(pEl.GetString()))
                         promptText = pEl.GetString()!.Trim();
+                    if (r.TryGetProperty("glossary", out var gEl))
+                    {
+                        if (gEl.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var item in gEl.EnumerateArray())
+                                AddGlossaryItem(item.GetString());
+                        }
+                        else if (gEl.ValueKind == JsonValueKind.String)
+                        {
+                            foreach (var line in (gEl.GetString() ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                                AddGlossaryItem(line);
+                        }
+                    }
                 }
                 catch
                 {
-                    // 兜底：若模型直接回了纯文本提示词也能无缝承接
-                    promptText = content.Trim('`', ' ', '\r', '\n');
+                    // 容错提取：即使第三方模型返回截断或非严格转义 JSON，也能分别拆出各字段，绝不把整段 JSON 塞进提示词框
+                    var mName = System.Text.RegularExpressions.Regex.Match(content, "\"name\"\\s*:\\s*\"([^\"]+)\"");
+                    if (mName.Success) name = mName.Groups[1].Value.Trim();
+                    var mDesc = System.Text.RegularExpressions.Regex.Match(content, "\"description\"\\s*:\\s*\"([^\"]+)\"");
+                    if (mDesc.Success) desc = mDesc.Groups[1].Value.Trim();
+                    var mPrompt = System.Text.RegularExpressions.Regex.Match(content, "\"prompt\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                    if (mPrompt.Success)
+                        promptText = System.Text.RegularExpressions.Regex.Unescape(mPrompt.Groups[1].Value).Trim();
+
+                    foreach (System.Text.RegularExpressions.Match gm in System.Text.RegularExpressions.Regex.Matches(content, "\"([^\"\\r\\n]{1,30}=[^\"\\r\\n]{1,30})\""))
+                        AddGlossaryItem(gm.Groups[1].Value);
+
+                    if (string.IsNullOrWhiteSpace(promptText) && !content.TrimStart().StartsWith("{"))
+                        promptText = content.Trim('`', ' ', '\r', '\n');
                 }
 
                 if (string.IsNullOrWhiteSpace(promptText))
@@ -348,7 +473,8 @@ namespace LiveCaptionsTranslator.apis
                     promptText = "将🔤内的台词结合上下文进行翻译。" + promptText + " 只输出一行译文，不要解释，去掉所有🔤。";
 
                 if (name.Length > 8) name = name[..8];
-                return (true, string.Empty, new GeneratedPromptPreset(name, desc, promptText));
+                string glossaryText = string.Join(Environment.NewLine, glossaryLines);
+                return (true, string.Empty, new GeneratedPromptPreset(name, desc, promptText, glossaryText));
             }
             catch (OperationCanceledException)
             {

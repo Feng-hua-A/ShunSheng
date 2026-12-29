@@ -345,6 +345,9 @@ namespace LiveCaptionsTranslator
             if (string.IsNullOrWhiteSpace(text) || Caption == null)
                 return;
 
+            // 先执行本地固定词表毫秒级纠偏（把游戏/影片高频谐音误识别直接修成正确专词，纯中文直出同样生效）
+            text = TranslateAPI.ApplyLocalGlossaryCorrection(text);
+
             Caption.OverlayOriginalCaption = text;
             Caption.DisplayOriginalCaption = TextUtil.ShortenDisplaySentence(text, TextUtil.VERYLONG_THRESHOLD);
             Caption.OriginalCaption = text;
