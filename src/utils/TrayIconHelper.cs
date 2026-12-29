@@ -6,66 +6,36 @@ namespace LiveCaptionsTranslator.utils
 {
     /// <summary>
     /// Windows 系统托盘后台驻留管理器：
-    /// 支持单击/双击恢复主窗口、中英双语右键快捷菜单（悬浮窗/穿透/暂停/彻底退出）、首次收起气泡提醒，退出时彻底销毁绝不留死图标。
+    /// 仅借用 NotifyIcon 托管右下角托盘图标，右键直接弹出全主题适配的现代 WPF 悬浮气泡菜单（告别老旧 WinForms 灰框菜单）。
     /// </summary>
     public sealed class TrayIconHelper : IDisposable
     {
         private readonly WinForms.NotifyIcon notifyIcon;
-        private readonly WinForms.ContextMenuStrip menu;
-        private readonly WinForms.ToolStripMenuItem showItem;
-        private readonly WinForms.ToolStripMenuItem overlayItem;
-        private readonly WinForms.ToolStripMenuItem lockItem;
-        private readonly WinForms.ToolStripMenuItem pauseItem;
-        private readonly WinForms.ToolStripMenuItem exitItem;
         private bool hasShownMinimizeTip = false;
         private bool disposed = false;
 
         public event Action? ShowRequested;
-        public event Action? ToggleOverlayRequested;
-        public event Action? ToggleClickThroughRequested;
-        public event Action? TogglePauseRequested;
-        public event Action? ExitRequested;
+        public event Action? ContextMenuRequested;
 
         public TrayIconHelper()
         {
-            menu = new WinForms.ContextMenuStrip();
-            showItem = new WinForms.ToolStripMenuItem();
-            overlayItem = new WinForms.ToolStripMenuItem();
-            lockItem = new WinForms.ToolStripMenuItem();
-            pauseItem = new WinForms.ToolStripMenuItem();
-            exitItem = new WinForms.ToolStripMenuItem();
-
-            showItem.Font = new Drawing.Font(showItem.Font, Drawing.FontStyle.Bold);
-            showItem.Click += (s, e) => ShowRequested?.Invoke();
-            overlayItem.Click += (s, e) => ToggleOverlayRequested?.Invoke();
-            lockItem.Click += (s, e) => ToggleClickThroughRequested?.Invoke();
-            pauseItem.Click += (s, e) => TogglePauseRequested?.Invoke();
-            exitItem.Click += (s, e) => ExitRequested?.Invoke();
-
-            menu.Items.Add(showItem);
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-            menu.Items.Add(overlayItem);
-            menu.Items.Add(lockItem);
-            menu.Items.Add(pauseItem);
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-            menu.Items.Add(exitItem);
-
             notifyIcon = new WinForms.NotifyIcon
             {
                 Icon = LoadAppIcon(),
                 Text = "瞬声同译 · ShunSheng",
-                ContextMenuStrip = menu,
                 Visible = true
             };
 
             notifyIcon.DoubleClick += (s, e) => ShowRequested?.Invoke();
-            notifyIcon.MouseClick += (s, e) =>
+            notifyIcon.MouseUp += (s, e) =>
             {
                 if (e.Button == WinForms.MouseButtons.Left)
                     ShowRequested?.Invoke();
+                else if (e.Button == WinForms.MouseButtons.Right)
+                    ContextMenuRequested?.Invoke();
             };
 
-            RefreshMenuLabels(overlayOpen: true, clickThrough: false, paused: false);
+            RefreshTooltip(paused: false);
         }
 
         private static Drawing.Icon LoadAppIcon()
@@ -92,7 +62,7 @@ namespace LiveCaptionsTranslator.utils
             return Drawing.SystemIcons.Application;
         }
 
-        public void RefreshMenuLabels(bool overlayOpen, bool clickThrough, bool paused)
+        public void RefreshTooltip(bool paused)
         {
             if (disposed) return;
 
@@ -100,20 +70,7 @@ namespace LiveCaptionsTranslator.utils
                 ? I18n.T("（已暂停）", " (Paused)")
                 : I18n.T("（运行中）", " (Running)");
             string tip = I18n.T("瞬声同译", "ShunSheng") + statusSuffix;
-            // NotifyIcon.Text 最长限制 63 字符
             notifyIcon.Text = tip.Length > 63 ? tip[..63] : tip;
-
-            showItem.Text = I18n.T("显示主窗口", "Show Main Window");
-            overlayItem.Text = overlayOpen
-                ? I18n.T("隐藏悬浮字幕", "Hide Subtitle Overlay")
-                : I18n.T("显示悬浮字幕", "Show Subtitle Overlay");
-            lockItem.Text = clickThrough
-                ? I18n.T("解锁鼠标穿透", "Unlock Click-Through")
-                : I18n.T("锁定鼠标穿透", "Lock Click-Through");
-            pauseItem.Text = paused
-                ? I18n.T("继续听写翻译", "Resume Translation")
-                : I18n.T("暂停听写翻译", "Pause Translation");
-            exitItem.Text = I18n.T("彻底退出程序", "Exit ShunSheng");
         }
 
         public void ShowMinimizedBalloonOnce()
@@ -143,7 +100,6 @@ namespace LiveCaptionsTranslator.utils
                 notifyIcon.Dispose();
             }
             catch { }
-            try { menu.Dispose(); } catch { }
         }
     }
 }

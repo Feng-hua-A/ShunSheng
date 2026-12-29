@@ -81,6 +81,7 @@ namespace LiveCaptionsTranslator
         private string rawApiKeyCache = string.Empty;
         private SettingWindow? legacySettingWindow;
         private TrayIconHelper? trayIcon;
+        private TrayMenuWindow? trayMenuWindow;
         private bool isForceExit = false;
 
         private int historyPage = 1;
@@ -134,6 +135,8 @@ namespace LiveCaptionsTranslator
                 Translator.AsrStateChanged -= RefreshHeaderAndConsoleButtons;
                 trayIcon?.Dispose();
                 trayIcon = null;
+                try { trayMenuWindow?.Close(); } catch { }
+                trayMenuWindow = null;
                 OverlayWindow?.Close();
             };
         }
@@ -143,20 +146,30 @@ namespace LiveCaptionsTranslator
             if (trayIcon != null) return;
             try
             {
-                trayIcon = new TrayIconHelper();
-                trayIcon.ShowRequested += () => Dispatcher.BeginInvoke(new Action(RestoreFromTray));
-                trayIcon.ToggleOverlayRequested += () => Dispatcher.BeginInvoke(new Action(() =>
+                trayMenuWindow = new TrayMenuWindow();
+                trayMenuWindow.ShowMainRequested += RestoreFromTray;
+                trayMenuWindow.ToggleOverlayRequested += () =>
                 {
                     if (OverlayWindow == null) OpenOverlayWindow();
                     else CloseOverlayWindow();
-                }));
-                trayIcon.ToggleClickThroughRequested += () => Dispatcher.BeginInvoke(new Action(() =>
+                };
+                trayMenuWindow.ToggleClickThroughRequested += () =>
                 {
                     if (OverlayWindow == null) OpenOverlayWindow();
                     SetOverlayClickThrough(!Translator.Setting.OverlayWindow.ClickThrough);
+                };
+                trayMenuWindow.TogglePauseRequested += TogglePauseTranslation;
+                trayMenuWindow.ExitRequested += ExitApplicationCompletely;
+
+                trayIcon = new TrayIconHelper();
+                trayIcon.ShowRequested += () => Dispatcher.BeginInvoke(new Action(RestoreFromTray));
+                trayIcon.ContextMenuRequested += () => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    trayMenuWindow?.ShowAtCursor(
+                        overlayOpen: OverlayWindow != null,
+                        clickThrough: Translator.Setting.OverlayWindow.ClickThrough,
+                        paused: Translator.LogOnlyFlag);
                 }));
-                trayIcon.TogglePauseRequested += () => Dispatcher.BeginInvoke(new Action(TogglePauseTranslation));
-                trayIcon.ExitRequested += () => Dispatcher.BeginInvoke(new Action(ExitApplicationCompletely));
             }
             catch
             {
@@ -184,6 +197,8 @@ namespace LiveCaptionsTranslator
             isForceExit = true;
             trayIcon?.Dispose();
             trayIcon = null;
+            try { trayMenuWindow?.Close(); } catch { }
+            trayMenuWindow = null;
             Close();
         }
 
@@ -967,7 +982,9 @@ namespace LiveCaptionsTranslator
                         ? I18n.T("最小化到后台托盘（可在「引擎设置」切换为直接退出）", "Minimize to system tray (switchable in Engine settings)")
                         : I18n.T("彻底退出程序", "Exit ShunSheng");
                 }
-                trayIcon?.RefreshMenuLabels(overlayOpen, locked, paused);
+                trayIcon?.RefreshTooltip(paused);
+                if (trayMenuWindow?.IsVisible == true)
+                    trayMenuWindow.SyncState(overlayOpen, locked, paused);
 
                 bool showOrig = Translator.Setting.MainWindow.ShowOriginalCaption;
                 ConsoleOriginalText.Visibility = showOrig && !string.IsNullOrWhiteSpace(ConsoleOriginalText.Text)
