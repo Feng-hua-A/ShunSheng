@@ -16,8 +16,8 @@ translation_history.db-shm
 crash.log
 
 # Large local ONNX weights, GPU runtimes & executables
-models/
-runtimes/
+/models/
+/runtimes/
 *.onnx
 *.bin
 *.exe
