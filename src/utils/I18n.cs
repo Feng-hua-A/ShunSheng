@@ -151,6 +151,7 @@ namespace LiveCaptionsTranslator.utils
             ["AI 生成"] = "AI Generate",
             ["系统提示词"] = "System Prompt",
             ["误识别纠错与术语表"] = "ASR Fixes & Glossary",
+            ["AI 补全词表"] = "AI Fill Terms",
             ["记录已暂停"] = "Recording Paused",
             ["正在记录"] = "Recording ON",
             ["正在监听音频 · 播放即自动出字幕"] = "Listening · Play audio for live subtitles",

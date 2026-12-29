@@ -778,22 +778,20 @@ namespace LiveCaptionsTranslator
         {
             var cp = Translator.Setting.MainWindow.CustomPresets?.FirstOrDefault(x => x.Id == id);
             if (cp == null) return;
+            string nextGlossary = cp.Glossary ?? string.Empty;
             Translator.Setting.Prompt = cp.Prompt;
+            Translator.Setting.MainWindow.Glossary = nextGlossary;
             isInitializing = true;
             PromptEditorBox.Text = cp.Prompt;
-            if (!string.IsNullOrWhiteSpace(cp.Glossary))
-            {
-                Translator.Setting.MainWindow.Glossary = cp.Glossary;
-                GlossaryEditorBox.Text = cp.Glossary;
-            }
+            GlossaryEditorBox.Text = nextGlossary;
             isInitializing = false;
             RebuildPresetButtons(cp.Prompt);
-            int gCnt = string.IsNullOrWhiteSpace(cp.Glossary)
+            int gCnt = string.IsNullOrWhiteSpace(nextGlossary)
                 ? 0
-                : cp.Glossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
+                : nextGlossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
             ShowToast(gCnt > 0
                 ? $"已切换「{cp.Name}」（联动 {gCnt} 条防误识别固定词）"
-                : $"已切换至自建译风「{cp.Name}」", SnackbarType.Success, 3);
+                : $"已切换「{cp.Name}」（已同步切换专属词表）", SnackbarType.Success, 3);
         }
 
         private void DeleteCustomPreset(string id)
@@ -1313,7 +1311,72 @@ namespace LiveCaptionsTranslator
         private void GlossaryEditorBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (isInitializing) return;
-            Translator.Setting.MainWindow.Glossary = GlossaryEditorBox.Text;
+            string curGlossary = GlossaryEditorBox.Text ?? string.Empty;
+            Translator.Setting.MainWindow.Glossary = curGlossary;
+            SyncGlossaryToActivePreset(curGlossary);
+        }
+
+        /// <summary>
+        /// 将当前编辑框中的纠错词表同步写回当前生效的预设（自建预设或内置预设），确保切换不同影片类型时各自独立、永不串台。
+        /// </summary>
+        private void SyncGlossaryToActivePreset(string glossaryText)
+        {
+            string curPrompt = (Translator.Setting?.Prompt ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(curPrompt)) return;
+
+            foreach (var kv in PromptPresets)
+            {
+                if (string.Equals(curPrompt, kv.Value.Trim(), StringComparison.Ordinal))
+                {
+                    Translator.Setting!.MainWindow.BuiltInPresetGlossaries[kv.Key] = glossaryText;
+                    Translator.Setting.MainWindow.NotifyBuiltInGlossariesChanged();
+                    return;
+                }
+            }
+
+            var cp = Translator.Setting?.MainWindow.CustomPresets?.FirstOrDefault(
+                x => string.Equals((x.Prompt ?? "").Trim(), curPrompt, StringComparison.Ordinal));
+            if (cp != null)
+            {
+                cp.Glossary = glossaryText;
+                Translator.Setting!.MainWindow.NotifyCustomPresetsChanged();
+            }
+        }
+
+        private async void AiFillGlossaryBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (isGeneratingPreset) return;
+            isGeneratingPreset = true;
+            object oldLabel = AiFillGlossaryBtn.Content;
+            AiFillGlossaryBtn.IsEnabled = false;
+            AiFillGlossaryBtn.Content = "生成中...";
+            try
+            {
+                var (ok, err, glossary) = await TranslateAPI.GenerateGlossaryForCurrentPromptAsync(PromptEditorBox.Text);
+                if (!ok)
+                {
+                    ShowToast(err, SnackbarType.Error, 4);
+                    return;
+                }
+                if (string.IsNullOrWhiteSpace(glossary))
+                {
+                    ShowToast("未生成有效纠错词，可换更具体的游戏或影片名称后重试", SnackbarType.Warning, 3);
+                    return;
+                }
+                Translator.Setting.MainWindow.Glossary = glossary;
+                isInitializing = true;
+                GlossaryEditorBox.Text = glossary;
+                isInitializing = false;
+                SyncGlossaryToActivePreset(glossary);
+                int cnt = glossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
+                ShowToast($"已为当前类型自动补全 {cnt} 条防误识别固定词", SnackbarType.Success, 3);
+            }
+            finally
+            {
+                AiFillGlossaryBtn.Content = oldLabel;
+                AiFillGlossaryBtn.IsEnabled = true;
+                isGeneratingPreset = false;
+            }
         }
 
         private async void SourceLang_Checked(object sender, RoutedEventArgs e)
@@ -1377,11 +1440,21 @@ namespace LiveCaptionsTranslator
                 {
                     PresetDescText.Text = PresetDescriptions[key];
                     Translator.Setting.Prompt = promptVal;
+                    string boundGlossary = Translator.Setting.MainWindow.BuiltInPresetGlossaries.TryGetValue(key, out var g)
+                        ? (g ?? string.Empty)
+                        : string.Empty;
+                    Translator.Setting.MainWindow.Glossary = boundGlossary;
                     isInitializing = true;
                     PromptEditorBox.Text = promptVal;
+                    GlossaryEditorBox.Text = boundGlossary;
                     isInitializing = false;
                     RebuildEngineCustomPresetChips(promptVal.Trim());
-                    ShowToast($"已应用「{rb.Content}」译风预设", SnackbarType.Success, 2);
+                    int gCnt = string.IsNullOrWhiteSpace(boundGlossary)
+                        ? 0
+                        : boundGlossary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
+                    ShowToast(gCnt > 0
+                        ? $"已应用「{rb.Content}」预设（联动 {gCnt} 条纠错词）"
+                        : $"已应用「{rb.Content}」预设（已切换专属词表）", SnackbarType.Success, 2);
                 }
                 else if (key.StartsWith("cp:", StringComparison.Ordinal))
                 {

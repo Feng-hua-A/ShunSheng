@@ -1135,12 +1135,24 @@
                                 </StackPanel>
                                 <TextBox x:Name="PromptEditorBox" Height="82" Padding="10,8" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="PromptEditorBox_TextChanged" TextWrapping="Wrap" ToolTip="{}{0} 会自动替换为目标语言，修改后实时生效" VerticalScrollBarVisibility="Auto" />
 
-                                <StackPanel Margin="0,10,0,6" Orientation="Horizontal">
-                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="误识别纠错与术语表" />
-                                    <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="每行一条：误识别词或原词=正确词（例如 大巴=大坝、Tifa=蒂法）。本地中文直出时毫秒级自动纠偏，外语翻译时同步锁死固定译名；AI 生成新风格会自动附带该场景易错词表。">
-                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
-                                    </Border>
-                                </StackPanel>
+                                <Grid Margin="0,10,0,6">
+                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                        <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Text="误识别纠错与术语表" />
+                                        <Border Style="{StaticResource HelpHintBadgeStyle}" ToolTip="每行一条：误识别词=正确词（如 零号大巴=零号大坝）。切换不同影片/游戏类型时自动联动切换对应词表；纯中文直出与外语翻译均实时生效。">
+                                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Text="?" />
+                                        </Border>
+                                    </StackPanel>
+                                    <Button
+                                        x:Name="AiFillGlossaryBtn"
+                                        Height="24"
+                                        Padding="9,0"
+                                        HorizontalAlignment="Right"
+                                        Click="AiFillGlossaryBtn_Click"
+                                        Content="AI 补全词表"
+                                        FontSize="11"
+                                        Style="{StaticResource ModernBtnStyle}"
+                                        ToolTip="按当前提示词的影片/游戏类型，自动生成配套的高频同音误识别纠错词表" />
+                                </Grid>
                                 <TextBox x:Name="GlossaryEditorBox" Height="60" Padding="10,7" VerticalContentAlignment="Top" AcceptsReturn="True" Style="{StaticResource ModernTextBoxStyle}" TextChanged="GlossaryEditorBox_TextChanged" TextWrapping="Wrap" ToolTip="每行一条：原文=译文（如 Tifa=蒂法）" VerticalScrollBarVisibility="Auto" />
                             </StackPanel>
                         </Border>

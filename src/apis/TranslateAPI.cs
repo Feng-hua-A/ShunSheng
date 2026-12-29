@@ -501,6 +501,22 @@ namespace LiveCaptionsTranslator.apis
         }
 
         /// <summary>
+        /// 根据当前生效的提示词/影片类型，单独让 AI 生成配套的纯 ASR 同音/近音错别字纠错词表。
+        /// </summary>
+        public static async Task<(bool Ok, string Error, string Glossary)> GenerateGlossaryForCurrentPromptAsync(
+            string currentPrompt, CancellationToken token = default)
+        {
+            string hint = (currentPrompt ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(hint))
+                return (false, "当前提示词为空", string.Empty);
+
+            var (ok, err, res) = await GenerateCustomPromptPresetAsync($"仅根据此字幕场景生成纯同音误识别纠错词：{hint}", token);
+            if (!ok || res == null)
+                return (false, err, string.Empty);
+            return (true, string.Empty, res.Glossary);
+        }
+
+        /// <summary>
         /// OpenAI / DeepSeek 真流式 SSE 翻译（支持 LocalAgreement 前缀锁定与术语表注入）
         /// </summary>
         public static async Task<string> OpenAIStream(string text, Action<string>? onPartial, CancellationToken token = default, string? lockedPrefix = null)
