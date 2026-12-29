@@ -92,10 +92,12 @@ namespace LiveCaptionsTranslator.utils
 
         public static string GetModelsRoot()
         {
-            string baseDir = AppContext.BaseDirectory;
-            string p1 = Path.Combine(baseDir, "models");
+            string exeDir = GpuAccelerator.GetAppExeDirectory();
+            string p0 = Path.Combine(exeDir, "models");
+            if (Directory.Exists(p0)) return p0;
+            string p1 = Path.Combine(AppContext.BaseDirectory, "models");
             if (Directory.Exists(p1)) return p1;
-            return Path.Combine(Directory.GetCurrentDirectory(), "models");
+            return p0;
         }
 
         public static bool AreModelsAvailable(string modelId, out string detail)

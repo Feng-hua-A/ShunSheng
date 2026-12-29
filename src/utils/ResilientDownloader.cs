@@ -67,6 +67,10 @@ namespace LiveCaptionsTranslator.utils
                 AddUnique("https://ghfast.top/" + primaryUrl);
                 AddUnique("https://gh-proxy.com/" + primaryUrl);
             }
+            else if (primaryUrl.StartsWith("https://pypi.tuna.tsinghua.edu.cn/", StringComparison.OrdinalIgnoreCase))
+            {
+                AddUnique("https://files.pythonhosted.org/" + primaryUrl.Substring("https://pypi.tuna.tsinghua.edu.cn/".Length));
+            }
 
             return list;
         }

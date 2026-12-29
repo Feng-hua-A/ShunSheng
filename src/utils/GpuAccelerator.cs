@@ -63,6 +63,14 @@ namespace LiveCaptionsTranslator.utils
         private const string Cuda12Url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-cuda-12.x-cudnn-9.x-onnxruntime1.28.2-win-x64-cuda.tar.bz2";
         private const string VulkanNupkgUrl = "https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.vulkan/1.9.6/whisper.net.runtime.vulkan.1.9.6.nupkg";
 
+        // 免装系统 CUDA Toolkit 的绿色 NVIDIA 运行时 Wheel（仅提取 DLL 到 runtimes\cuda\）
+        private static readonly string[] Cuda13WheelUrls =
+        [
+            "https://pypi.tuna.tsinghua.edu.cn/packages/37/8c/a1a67a5279c74ee8c81645b7525f20fe9a7470015d5af6c6a0146a9b6977/nvidia_cuda_runtime-13.5.76-py3-none-win_amd64.whl",
+            "https://pypi.tuna.tsinghua.edu.cn/packages/a9/c8/1cffcc871945b15f841dc38b0667cc9c47581e355765f6a334e5718bdf5f/nvidia_cublas-13.11.0.59-py3-none-win_amd64.whl",
+            "https://pypi.tuna.tsinghua.edu.cn/packages/72/1f/be49a32a69014d8fb1d11542928deb9bb23c187c8164a3b4d091d33986a4/nvidia_cudnn_cu13-9.29.0.40-py3-none-win_amd64.whl"
+        ];
+
         #region Win32 DXGI 1.1 & NativeLibrary 互操作
 
         private static readonly Guid IID_IDXGIFactory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
@@ -124,10 +132,20 @@ namespace LiveCaptionsTranslator.utils
 
         #endregion
 
+        public static string GetAppExeDirectory()
+        {
+            string? procPath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(procPath))
+            {
+                string? dir = Path.GetDirectoryName(procPath);
+                if (!string.IsNullOrEmpty(dir)) return dir;
+            }
+            return AppContext.BaseDirectory;
+        }
+
         public static string GetRuntimesRoot()
         {
-            string baseDir = AppContext.BaseDirectory;
-            return Path.Combine(baseDir, "runtimes");
+            return Path.Combine(GetAppExeDirectory(), "runtimes");
         }
 
         public static string GetCudaRuntimeDir() => Path.Combine(GetRuntimesRoot(), "cuda");
@@ -136,9 +154,22 @@ namespace LiveCaptionsTranslator.utils
         public static bool IsCudaRuntimeInstalled()
         {
             string dir = GetCudaRuntimeDir();
-            return File.Exists(Path.Combine(dir, "sherpa-onnx-c-api.dll")) &&
-                   File.Exists(Path.Combine(dir, "onnxruntime.dll")) &&
-                   File.Exists(Path.Combine(dir, "onnxruntime_providers_cuda.dll"));
+            bool hasCore = File.Exists(Path.Combine(dir, "sherpa-onnx-c-api.dll")) &&
+                           File.Exists(Path.Combine(dir, "onnxruntime.dll")) &&
+                           File.Exists(Path.Combine(dir, "onnxruntime_providers_cuda.dll"));
+            if (!hasCore) return false;
+
+            // 必须同时具备 cuBLAS + cuDNN（在 runtimes\cuda\ 绿色内置或系统 PATH 已装 CUDA Toolkit）
+            bool hasGreenCuda =
+                (File.Exists(Path.Combine(dir, "cublas64_13.dll")) || File.Exists(Path.Combine(dir, "cublas64_12.dll"))) &&
+                File.Exists(Path.Combine(dir, "cudnn64_9.dll"));
+            if (hasGreenCuda) return true;
+
+            string? cudaPath = Environment.GetEnvironmentVariable("CUDA_PATH");
+            if (!string.IsNullOrEmpty(cudaPath) && Directory.Exists(Path.Combine(cudaPath, "bin")))
+                return true;
+
+            return false;
         }
 
         public static bool IsVulkanRuntimeInstalled()
@@ -450,7 +481,14 @@ namespace LiveCaptionsTranslator.utils
                     try { AddDllDirectory(cudaDir); } catch { }
                     SetDllDirectory(cudaDir);
 
-                    // 预加载 CUDA 依赖链（按从底到顶顺序），确保 sherpa-onnx-c-api.dll 绑定到 CUDA 版 onnxruntime.dll
+                    // 预加载 CUDA 依赖链（按从底到顶顺序），确保 sherpa-onnx-c-api.dll 绑定到 CUDA 版 onnxruntime.dll 与绿色 cuBLAS/cuDNN
+                    PreloadIfExists(cudaDir, "cudart64_13.dll");
+                    PreloadIfExists(cudaDir, "cudart64_12.dll");
+                    PreloadIfExists(cudaDir, "cublasLt64_13.dll");
+                    PreloadIfExists(cudaDir, "cublas64_13.dll");
+                    PreloadIfExists(cudaDir, "cublasLt64_12.dll");
+                    PreloadIfExists(cudaDir, "cublas64_12.dll");
+                    PreloadIfExists(cudaDir, "cudnn64_9.dll");
                     PreloadIfExists(cudaDir, "onnxruntime_providers_shared.dll");
                     PreloadIfExists(cudaDir, "onnxruntime.dll");
                     PreloadIfExists(cudaDir, "onnxruntime_providers_cuda.dll");
@@ -532,6 +570,28 @@ namespace LiveCaptionsTranslator.utils
                     string dest = Path.Combine(targetDir, Path.GetFileName(dll));
                     File.Copy(dll, dest, overwrite: true);
                     copied++;
+                }
+
+                // 若本机未安装系统 CUDA Toolkit，顺带绿色提取 cuBLAS / cuDNN / cudart DLL 到 runtimes\cuda\
+                if (cudaMajor >= 13 &&
+                    (!File.Exists(Path.Combine(targetDir, "cublas64_13.dll")) || !File.Exists(Path.Combine(targetDir, "cudnn64_9.dll"))))
+                {
+                    for (int wi = 0; wi < Cuda13WheelUrls.Length; wi++)
+                    {
+                        string wUrl = Cuda13WheelUrls[wi];
+                        string whlName = Path.GetFileName(new Uri(wUrl).LocalPath);
+                        string whlPath = Path.Combine(tmpDir, whlName);
+                        double basePct = 60 + wi * 12;
+                        await DownloadFileWithProgressAsync(wUrl, whlPath,
+                            pct => onProgress(I18n.T($"下载绿色 NVIDIA 算子库 ({wi + 1}/{Cuda13WheelUrls.Length})", $"Downloading CUDA libs ({wi + 1}/{Cuda13WheelUrls.Length})"), basePct + pct * 0.11),
+                            token);
+                        using var zip = ZipFile.OpenRead(whlPath);
+                        foreach (var entry in zip.Entries)
+                        {
+                            if (entry.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                                entry.ExtractToFile(Path.Combine(targetDir, entry.Name), overwrite: true);
+                        }
+                    }
                 }
 
                 if (!IsCudaRuntimeInstalled())
