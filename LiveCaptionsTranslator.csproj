@@ -46,7 +46,6 @@
 		<PackageReference Include="NAudio" Version="2.2.1" />
 		<PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
 		<PackageReference Include="Whisper.net" Version="1.9.6" />
-		<PackageReference Include="System.Net.Http" Version="4.3.4" />
 		<PackageReference Include="System.Text.Json" Version="10.0.16" />
 		<PackageReference Include="WPF-UI" Version="4.0.1" />
 	</ItemGroup>

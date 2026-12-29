@@ -760,13 +760,17 @@
                         <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
-                                    <StackPanel Orientation="Horizontal">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal">
                                         <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="显卡硬件加速（自动区分核显 / 独显）" />
                                         <Border Margin="10,0,0,0" Padding="7,2" VerticalAlignment="Center" Background="{DynamicResource BgBadgeBrush}" CornerRadius="5">
                                             <TextBlock x:Name="GpuActiveBackendBadge" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBadgeBrush}" Text="当前：CPU" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock x:Name="GpuInstallStatusText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
+                                    <TextBlock x:Name="GpuInstallStatusText" Grid.Column="1" Margin="10,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
                                 </Grid>
 
                                 <Grid Margin="0,0,0,10">
@@ -837,11 +841,15 @@
                         <Border Margin="0,0,0,14" MouseLeave="SpotlightCard_MouseLeave" PreviewMouseMove="SpotlightCard_MouseMove" Style="{StaticResource ModernCardStyle}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
-                                    <StackPanel Orientation="Horizontal">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal">
                                         <TextBlock VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="听写模型库（按片源需求一键切换）" />
-                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="权重保存在程序 models 目录，支持 CPU / CUDA / Vulkan 自动调度" />
+                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Text="权重保存在程序 models 目录，支持 CPU / CUDA / Vulkan 自动调度" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                    <TextBlock x:Name="ModelDownloadStatusText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
+                                    <TextBlock x:Name="ModelDownloadStatusText" Grid.Column="1" Margin="10,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource AccentBrush}" Text="" />
                                 </Grid>
                                 <StackPanel x:Name="ModelCardsPanel" />
                             </StackPanel>
@@ -1248,9 +1256,101 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- 居中下载进度弹窗遮罩（模型权重 / CUDA 插件 / Vulkan 插件通用，杜绝标题栏叠字） -->
+                <Grid
+                    x:Name="DownloadModalOverlay"
+                    Panel.ZIndex="90"
+                    Background="#99060912"
+                    Visibility="Collapsed">
+                    <Border
+                        Width="460"
+                        Padding="22,20"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource BgCardBrush}"
+                        BorderBrush="{DynamicResource AccentBrush}"
+                        BorderThickness="1.2"
+                        CornerRadius="14">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="28" Opacity="0.45" ShadowDepth="8" Color="#000000" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    x:Name="DownloadModalTitleText"
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource TextPrimaryBrush}"
+                                    Text="正在下载组件..."
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    x:Name="DownloadModalPercentText"
+                                    Grid.Column="1"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="18"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource AccentBrush}"
+                                    Text="0%" />
+                            </Grid>
+
+                            <TextBlock
+                                x:Name="DownloadModalStepText"
+                                Margin="0,0,0,12"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                Text="正在连接镜像源..."
+                                TextTrimming="CharacterEllipsis" />
+
+                            <ProgressBar
+                                x:Name="DownloadModalProgressBar"
+                                Height="10"
+                                Margin="0,0,0,14"
+                                Background="{DynamicResource BgInputBrush}"
+                                BorderThickness="0"
+                                Foreground="{DynamicResource AccentBrush}"
+                                Maximum="100"
+                                Minimum="0"
+                                Value="0" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    x:Name="DownloadModalHintText"
+                                    Grid.Column="0"
+                                    Margin="0,0,12,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource TextMutedBrush}"
+                                    Text="绿色文件仅存于软件目录，支持断点续传与多镜像自动切换"
+                                    TextWrapping="Wrap" />
+                                <Button
+                                    x:Name="DownloadModalCancelBtn"
+                                    Grid.Column="1"
+                                    Height="30"
+                                    Padding="14,0"
+                                    Click="DownloadModalCancelBtn_Click"
+                                    Content="取消下载"
+                                    FontSize="12"
+                                    Style="{StaticResource ModernBtnStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
                 <!-- 底部全局轻量 Toast 提示胶囊 -->
                 <Border
                     x:Name="ToastBanner"
+                    Panel.ZIndex="100"
                     Margin="20,0,20,16"
                     Padding="14,8"
                     HorizontalAlignment="Center"

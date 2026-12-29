@@ -237,34 +237,7 @@ namespace LiveCaptionsTranslator.utils
 
         private static async Task DownloadSingleFileAsync(string url, string destPath, string label, Action<double> onPct, CancellationToken token)
         {
-            string tmpPath = destPath + ".part";
-            using var resp = await DownloadClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
-            resp.EnsureSuccessStatusCode();
-            long total = resp.Content.Headers.ContentLength ?? -1;
-
-            await using var netStream = await resp.Content.ReadAsStreamAsync(token);
-            await using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
-            {
-                byte[] buf = new byte[81920];
-                long downloaded = 0;
-                int read;
-                long lastReport = 0;
-                while ((read = await netStream.ReadAsync(buf, token)) > 0)
-                {
-                    await fs.WriteAsync(buf.AsMemory(0, read), token);
-                    downloaded += read;
-                    long now = Environment.TickCount64;
-                    if (total > 0 && now - lastReport >= 150)
-                    {
-                        lastReport = now;
-                        onPct(downloaded * 100.0 / total);
-                    }
-                }
-            }
-
-            if (File.Exists(destPath)) File.Delete(destPath);
-            File.Move(tmpPath, destPath);
-            onPct(100);
+            await ResilientDownloader.DownloadFileAsync(url, destPath, onPct, token);
         }
     }
 }

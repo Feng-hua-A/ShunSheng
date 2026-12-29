@@ -500,6 +500,7 @@ namespace LiveCaptionsTranslator.utils
             Directory.CreateDirectory(extractDir);
             Directory.CreateDirectory(targetDir);
 
+            bool succeeded = false;
             try
             {
                 await DownloadFileWithProgressAsync(url, archivePath,
@@ -536,11 +537,15 @@ namespace LiveCaptionsTranslator.utils
                 if (!IsCudaRuntimeInstalled())
                     throw new Exception($"解压完成但未找到核心 CUDA DLL (copied={copied})");
 
+                succeeded = true;
                 onProgress(I18n.T($"NVIDIA {tag} 加速包安装完成（重启软件立即生效）", $"NVIDIA {tag} installed — restart app to activate"), 100);
             }
             finally
             {
-                try { Directory.Delete(tmpDir, recursive: true); } catch { }
+                if (succeeded)
+                {
+                    try { Directory.Delete(tmpDir, recursive: true); } catch { }
+                }
             }
         }
 
@@ -590,28 +595,7 @@ namespace LiveCaptionsTranslator.utils
 
         private static async Task DownloadFileWithProgressAsync(string url, string destPath, Action<double> onPct, CancellationToken token)
         {
-            using var resp = await DownloadClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
-            resp.EnsureSuccessStatusCode();
-            long total = resp.Content.Headers.ContentLength ?? -1;
-
-            await using var netStream = await resp.Content.ReadAsStreamAsync(token);
-            await using var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true);
-            byte[] buf = new byte[131072];
-            long downloaded = 0;
-            int read;
-            long lastReport = 0;
-            while ((read = await netStream.ReadAsync(buf, token)) > 0)
-            {
-                await fs.WriteAsync(buf.AsMemory(0, read), token);
-                downloaded += read;
-                long now = Environment.TickCount64;
-                if (total > 0 && now - lastReport >= 150)
-                {
-                    lastReport = now;
-                    onPct(downloaded * 100.0 / total);
-                }
-            }
-            onPct(100);
+            await ResilientDownloader.DownloadFileAsync(url, destPath, onPct, token);
         }
     }
 }

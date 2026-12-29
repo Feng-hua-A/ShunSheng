@@ -77,6 +77,7 @@ namespace LiveCaptionsTranslator
         private bool isApiKeyMasked = false;
         private bool isDownloadingModel = false;
         private bool isDownloadingGpuPack = false;
+        private CancellationTokenSource? activeDownloadCts;
         private bool isGeneratingPreset = false;
         private bool? previewCanvasLightOverride = null; // null=跟随主题, true=亮底, false=暗底
         private string rawApiKeyCache = string.Empty;
@@ -1210,38 +1211,93 @@ namespace LiveCaptionsTranslator
             }
         }
 
+        private CancellationToken ShowDownloadModal(string title, string initialStep)
+        {
+            try { activeDownloadCts?.Cancel(); activeDownloadCts?.Dispose(); } catch { }
+            activeDownloadCts = new CancellationTokenSource();
+
+            DownloadModalTitleText.Text = title;
+            DownloadModalStepText.Text = initialStep;
+            DownloadModalPercentText.Text = "0%";
+            DownloadModalProgressBar.Value = 0;
+            DownloadModalHintText.Text = I18n.T(
+                "绿色文件仅存于软件目录，不修改系统驱动，支持断点续传",
+                "Stored inside app folder only (no system driver changes), resumable");
+            DownloadModalCancelBtn.Content = I18n.T("取消下载", "Cancel");
+            DownloadModalCancelBtn.IsEnabled = true;
+            DownloadModalOverlay.Visibility = Visibility.Visible;
+            return activeDownloadCts.Token;
+        }
+
+        private void UpdateDownloadModal(string step, double pct)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                double clamped = Math.Clamp(pct, 0, 100);
+                // 去掉子步骤里重复的百分比括号，统一由右上角大号进度和进度条展示
+                string cleanStep = System.Text.RegularExpressions.Regex.Replace(step ?? string.Empty, @"\s*\(\d+(\.\d+)?%\)", "").Trim();
+                DownloadModalStepText.Text = string.IsNullOrEmpty(cleanStep) ? step : cleanStep;
+                DownloadModalPercentText.Text = $"{clamped:0}%";
+                DownloadModalProgressBar.Value = clamped;
+            }));
+        }
+
+        private void HideDownloadModal()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                DownloadModalOverlay.Visibility = Visibility.Collapsed;
+            }));
+            try { activeDownloadCts?.Dispose(); } catch { }
+            activeDownloadCts = null;
+        }
+
+        private void DownloadModalCancelBtn_Click(object sender, RoutedEventArgs e)
+        {
+            DownloadModalCancelBtn.IsEnabled = false;
+            DownloadModalStepText.Text = I18n.T("正在取消下载（已下进度将保留用于续传）...", "Cancelling download (partial progress kept)...");
+            try { activeDownloadCts?.Cancel(); } catch { }
+        }
+
         private async Task SwitchOrDownloadModelAsync(string modelId)
         {
-            if (isDownloadingModel) return;
+            if (isDownloadingModel || isDownloadingGpuPack) return;
             var info = AsrModelCatalog.GetById(modelId);
 
             if (!AsrModelCatalog.IsModelDownloaded(modelId))
             {
                 isDownloadingModel = true;
                 BuildModelLibraryCards();
-                ShowToast($"正在从高速镜像下载「{info.DisplayName}」至 D 盘...", SnackbarType.Info, 4);
+                var ct = ShowDownloadModal(
+                    I18n.T($"正在下载模型：{info.DisplayName}", $"Downloading Model: {info.DisplayName}"),
+                    I18n.T("正在连接高速镜像源...", "Connecting to mirror..."));
                 try
                 {
                     await AsrModelCatalog.DownloadModelAsync(modelId, (desc, pct) =>
                     {
-                        Dispatcher.BeginInvoke(new Action(() =>
-                        {
-                            ModelDownloadStatusText.Text = $"{desc} ({pct:0}%)";
-                        }));
-                    });
-                    Dispatcher.BeginInvoke(new Action(() => ModelDownloadStatusText.Text = ""));
+                        UpdateDownloadModal(desc, pct);
+                    }, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    ShowToast(I18n.T("已取消下载，下次点击将自动断点续传", "Download cancelled (partial progress saved)"), SnackbarType.Info, 4);
+                    isDownloadingModel = false;
+                    HideDownloadModal();
+                    BuildModelLibraryCards();
+                    return;
                 }
                 catch (Exception ex)
                 {
-                    Dispatcher.BeginInvoke(new Action(() => ModelDownloadStatusText.Text = ""));
-                    ShowToast($"下载失败：{ex.Message}", SnackbarType.Error, 4);
+                    ShowToast($"下载失败：{ResilientDownloader.FormatFriendlyError(ex)}", SnackbarType.Error, 5);
                     isDownloadingModel = false;
+                    HideDownloadModal();
                     BuildModelLibraryCards();
                     return;
                 }
                 finally
                 {
                     isDownloadingModel = false;
+                    HideDownloadModal();
                 }
             }
 
@@ -2114,16 +2170,16 @@ namespace LiveCaptionsTranslator
                 InstallCudaPackBtn.Visibility = hasNvidia ? Visibility.Visible : Visibility.Collapsed;
                 InstallCudaPackBtn.Content = cudaInstalled
                     ? (GpuAccelerator.IsCudaDllActiveInCurrentProcess
-                        ? I18n.T("CUDA 已启用", "CUDA Active")
-                        : I18n.T("CUDA 已安装(重启生效)", "CUDA Installed (Restart)"))
-                    : I18n.T($"安装 CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)}.x", $"Install CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)}.x");
+                        ? I18n.T("CUDA 插件已启用", "CUDA Active")
+                        : I18n.T("CUDA 插件已就绪(重启生效)", "CUDA Ready (Restart)"))
+                    : I18n.T($"下载 CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)} 加速插件", $"Get CUDA {Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor)} Plugin");
                 InstallCudaPackBtn.IsEnabled = !cudaInstalled && !isDownloadingGpuPack;
 
                 InstallVulkanPackBtn.Content = vulkanInstalled
                     ? (VulkanWhisperRunner.IsGgmlModelDownloaded()
-                        ? I18n.T("Vulkan 已就绪", "Vulkan Ready")
+                        ? I18n.T("Vulkan 插件已就绪", "Vulkan Ready")
                         : I18n.T("补下 Vulkan 模型", "Get Vulkan Model"))
-                    : I18n.T("安装全卡 Vulkan", "Install Vulkan GPU");
+                    : I18n.T("下载全卡 Vulkan 插件", "Get Vulkan Plugin");
                 InstallVulkanPackBtn.IsEnabled = !(vulkanInstalled && VulkanWhisperRunner.IsGgmlModelDownloaded()) && !isDownloadingGpuPack;
             }
             finally
@@ -2168,53 +2224,65 @@ namespace LiveCaptionsTranslator
 
         private async void InstallCudaPackBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (isDownloadingGpuPack) return;
+            if (isDownloadingGpuPack || isDownloadingModel) return;
             isDownloadingGpuPack = true;
             InstallCudaPackBtn.IsEnabled = false;
             InstallVulkanPackBtn.IsEnabled = false;
+            int cudaVer = Math.Max(12, GpuAccelerator.DetectedNvidiaCudaMajor);
+            var ct = ShowDownloadModal(
+                I18n.T($"正在下载：NVIDIA CUDA {cudaVer}.x 绿色加速插件", $"Downloading: NVIDIA CUDA {cudaVer}.x Plugin"),
+                I18n.T("正在连接镜像源下载加速库（约 467 MB）...", "Connecting to download CUDA runtime (~467 MB)..."));
             try
             {
                 await GpuAccelerator.DownloadAndInstallCudaRuntimeAsync((msg, pct) =>
                 {
-                    Dispatcher.BeginInvoke(new Action(() => GpuInstallStatusText.Text = msg));
-                });
+                    UpdateDownloadModal(msg, pct);
+                }, ct);
                 Translator.Setting.MainWindow.AcceleratorMode = "Cuda";
                 SyncGpuControlsFromSetting();
-                ShowToast(I18n.T("NVIDIA CUDA 加速包安装完成！请关闭并重新打开软件以加载 GPU 运行库", "NVIDIA CUDA pack installed! Restart ShunSheng to enable GPU"), SnackbarType.Success, 5);
+                ShowToast(I18n.T("NVIDIA CUDA 加速插件已就绪！请重启软件以立即启用独显加速", "NVIDIA CUDA plugin ready! Restart ShunSheng to enable GPU"), SnackbarType.Success, 5);
+            }
+            catch (OperationCanceledException)
+            {
+                ShowToast(I18n.T("已取消 CUDA 插件下载，下次点击可续传", "CUDA download cancelled (resumable)"), SnackbarType.Info, 4);
             }
             catch (Exception ex)
             {
-                GpuInstallStatusText.Text = I18n.T("下载失败", "Download failed");
-                ShowToast(I18n.T($"CUDA 加速包安装失败：{ex.Message}", $"CUDA install failed: {ex.Message}"), SnackbarType.Error, 5);
+                string friendly = ResilientDownloader.FormatFriendlyError(ex);
+                ShowToast(I18n.T($"CUDA 加速插件下载失败：{friendly}", $"CUDA plugin failed: {friendly}"), SnackbarType.Error, 5);
             }
             finally
             {
                 isDownloadingGpuPack = false;
+                HideDownloadModal();
                 RefreshGpuAccelerationPanel();
             }
         }
 
         private async void InstallVulkanPackBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (isDownloadingGpuPack) return;
+            if (isDownloadingGpuPack || isDownloadingModel) return;
             isDownloadingGpuPack = true;
             InstallCudaPackBtn.IsEnabled = false;
             InstallVulkanPackBtn.IsEnabled = false;
+            var ct = ShowDownloadModal(
+                I18n.T("正在下载：全品牌 Vulkan GPU 加速插件", "Downloading: Cross-Vendor Vulkan GPU Plugin"),
+                I18n.T("正在连接下载 Vulkan 推理引擎与加速权重...", "Connecting to download Vulkan runtime & weights..."));
             try
             {
                 if (!GpuAccelerator.IsVulkanRuntimeInstalled())
                 {
                     await GpuAccelerator.DownloadAndInstallVulkanRuntimeAsync((msg, pct) =>
                     {
-                        Dispatcher.BeginInvoke(new Action(() => GpuInstallStatusText.Text = msg));
-                    });
+                        UpdateDownloadModal(msg, pct * 0.4);
+                    }, ct);
                 }
                 if (!VulkanWhisperRunner.IsGgmlModelDownloaded())
                 {
                     await AsrModelCatalog.DownloadVulkanGgmlTurboAsync((msg, pct) =>
                     {
-                        Dispatcher.BeginInvoke(new Action(() => GpuInstallStatusText.Text = msg));
-                    });
+                        UpdateDownloadModal(msg, 40 + pct * 0.6);
+                    }, ct);
                 }
                 Translator.Setting.MainWindow.AcceleratorMode = "Vulkan";
                 Translator.Setting.MainWindow.AsrEngine = "WhisperTurbo";
@@ -2224,14 +2292,19 @@ namespace LiveCaptionsTranslator
                 RefreshHeaderAndConsoleButtons();
                 ShowToast(I18n.T("全品牌 Vulkan GPU 加速已就绪并切换至 Whisper 旗舰！", "Vulkan GPU acceleration is live with Whisper Large-v3-Turbo!"), SnackbarType.Success, 4);
             }
+            catch (OperationCanceledException)
+            {
+                ShowToast(I18n.T("已取消 Vulkan 插件下载，下次点击可续传", "Vulkan download cancelled (resumable)"), SnackbarType.Info, 4);
+            }
             catch (Exception ex)
             {
-                GpuInstallStatusText.Text = I18n.T("下载失败", "Download failed");
-                ShowToast(I18n.T($"Vulkan 加速安装失败：{ex.Message}", $"Vulkan install failed: {ex.Message}"), SnackbarType.Error, 5);
+                string friendly = ResilientDownloader.FormatFriendlyError(ex);
+                ShowToast(I18n.T($"Vulkan 加速插件下载失败：{friendly}", $"Vulkan plugin failed: {friendly}"), SnackbarType.Error, 5);
             }
             finally
             {
                 isDownloadingGpuPack = false;
+                HideDownloadModal();
                 RefreshGpuAccelerationPanel();
             }
         }
